@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Connections Name="Connections" Export="False" Protected="" ConfVersion="2.5">
+  <Node Name="Old Box" Type="Connection" Id="bbbbbbbb-0000-4000-8000-000000000001" Username="legacyuser" Domain="" Password="ICEiIyQlJicoKSorLC0uL+8jICvxlv1mjU2yNGXDMcM=" Hostname="10.0.0.6" Protocol="RDP" Port="3389" InheritUsername="False" InheritDomain="True" InheritPort="False" InheritPassword="False" />
+</Connections>

@@ -1,0 +1,932 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RemoteMac — a native macOS RDP client for all your Windows servers</title>
+<meta name="description" content="RemoteMac is an open-source, native macOS RDP client in Swift and AppKit. One window with a folder tree and one tab per session, FreeRDP 3 compiled in, Metal rendering, and Vietnamese typing that works.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2f2f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="canonical" href="https://devmotminh.github.io/remotemac/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="RemoteMac">
+<meta property="og:title" content="RemoteMac — one window for all your Windows servers">
+<meta property="og:description" content="Open-source native macOS RDP client: folder tree, one tab per session, FreeRDP 3, Metal rendering, Vietnamese typing that works.">
+<meta property="og:url" content="https://devmotminh.github.io/remotemac/">
+<meta property="og:image" content="https://devmotminh.github.io/remotemac/assets/social-card.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="RemoteMac main window with a connection tree, session tabs and a Windows desktop">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="RemoteMac — one window for all your Windows servers">
+<meta name="twitter:description" content="Open-source native macOS RDP client: folder tree, one tab per session, FreeRDP 3, Metal rendering.">
+<meta name="twitter:image" content="https://devmotminh.github.io/remotemac/assets/social-card.png">
+<!--
+  Self-contained page: inline CSS, a few lines of inline JS, system fonts only.
+  No external requests, fonts, analytics or trackers.
+  The product mockups below are static HTML rebuilt from the approved design preview.
+-->
+<style>
+/* ===================== Design tokens ===================== */
+:root{
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue","Segoe UI",Roboto,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --page:#f5f5f7;--page-alt:#ffffff;--page-text:#1d1d1f;--page-text2:#55555b;--page-card:#ffffff;--page-border:rgba(0,0,0,.08);
+  --desk:linear-gradient(140deg,#8fb3e0 0%,#b7a6d8 46%,#efb69f 100%);
+  --win:#ffffff;--win2:#f5f5f7;--sb:#ececf1;--sbsel:rgba(0,0,0,.085);
+  --label:rgba(0,0,0,.87);--label2:rgba(0,0,0,.62);--label3:rgba(0,0,0,.42);--sep:rgba(0,0,0,.1);
+  --fill:rgba(0,0,0,.05);--fill2:rgba(0,0,0,.09);
+  --ctrl:#ffffff;--ctrl-b:rgba(0,0,0,.15);--group:#ffffff;--group-b:rgba(0,0,0,.08);--sheet:#f3f3f5;
+  --glass:rgba(250,250,252,.92);
+  --accent:#0a6cff;--accent-btn:#0a6cff;--accent-w:rgba(10,108,255,.12);--accent-t:#0a5ed4;
+  --green:#1f9d3a;--amber:#cf7400;--red:#d92d20;--mac:#5b4bc9;
+  --prod:#c4271d;--prod-bg:rgba(217,45,32,.11);--test:#0a5ed4;--test-bg:rgba(10,108,255,.11);
+  --shadow:0 24px 70px rgba(20,20,40,.30),0 0 0 .5px rgba(0,0,0,.22);
+  --card-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 30px rgba(0,0,0,.05);
+  --code-bg:#1d1d1f;--code-text:#f5f5f7;
+  --radius:22px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --page:#000000;--page-alt:#111113;--page-text:#f5f5f7;--page-text2:#a1a1a8;--page-card:#161618;--page-border:rgba(255,255,255,.09);
+    --desk:linear-gradient(140deg,#1d2a4d 0%,#3a2856 50%,#5b2d3d 100%);
+    --win:#1e1e20;--win2:#252527;--sb:#2a2a2f;--sbsel:rgba(255,255,255,.1);
+    --label:rgba(255,255,255,.9);--label2:rgba(255,255,255,.64);--label3:rgba(255,255,255,.42);--sep:rgba(255,255,255,.1);
+    --fill:rgba(255,255,255,.07);--fill2:rgba(255,255,255,.12);
+    --ctrl:rgba(255,255,255,.09);--ctrl-b:rgba(255,255,255,.16);--group:rgba(255,255,255,.045);--group-b:rgba(255,255,255,.08);--sheet:#262629;
+    --glass:rgba(42,42,46,.94);
+    --accent:#3b93ff;--accent-w:rgba(59,147,255,.2);--accent-t:#7db6ff;
+    --green:#32d158;--amber:#ffa424;--red:#ff5a4f;--mac:#b4a8ff;
+    --prod:#ff8a80;--prod-bg:rgba(255,90,79,.18);--test:#7db6ff;--test-bg:rgba(59,147,255,.18);
+    --shadow:0 24px 70px rgba(0,0,0,.6),0 0 0 .5px rgba(255,255,255,.14);
+    --card-shadow:0 0 0 .5px rgba(255,255,255,.06);
+    --code-bg:#161618;
+  }
+}
+
+/* ===================== Base ===================== */
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:64px}
+body{margin:0;font:17px/1.55 var(--font);background:var(--page);color:var(--page-text);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+a{color:var(--accent-t)}
+a:hover{text-decoration-thickness:2px}
+img{max-width:100%;height:auto}
+code,kbd,pre{font-family:var(--mono)}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 60%,transparent);outline-offset:2px;border-radius:6px}
+.skip{position:absolute;left:12px;top:-60px;z-index:200;padding:10px 16px;border-radius:10px;background:var(--accent-btn);color:#fff;text-decoration:none;font-weight:600}
+.skip:focus{top:12px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* ===================== Nav ===================== */
+.nav{position:sticky;top:0;z-index:100;background:color-mix(in srgb,var(--page) 78%,transparent);-webkit-backdrop-filter:saturate(1.8) blur(20px);backdrop-filter:saturate(1.8) blur(20px);border-bottom:.5px solid var(--page-border)}
+.nav .wrap{display:flex;align-items:center;gap:20px;height:52px;max-width:1240px}
+.brand{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:17px;color:var(--page-text);text-decoration:none;letter-spacing:-.01em}
+.brand img{width:30px;height:30px;margin:-2px}
+.nav nav{margin-left:auto}
+.nav ul{display:flex;gap:22px;list-style:none;margin:0;padding:0}
+.nav ul a{color:var(--page-text2);text-decoration:none;font-size:13.5px}
+.nav ul a:hover{color:var(--page-text)}
+.btn-gh{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 14px;border-radius:99px;background:var(--page-text);color:var(--page);font-size:13.5px;font-weight:600;text-decoration:none;white-space:nowrap}
+.btn-gh svg{width:16px;height:16px;fill:currentColor}
+.btn-gh:hover{opacity:.88}
+
+/* ===================== Hero ===================== */
+.hero{text-align:center;padding:72px 0 0}
+.eyebrow{display:inline-flex;flex-wrap:wrap;justify-content:center;gap:6px 10px;margin:0 0 18px;font-size:13px;font-weight:600;color:var(--page-text2)}
+.eyebrow span{padding:4px 11px;border-radius:99px;background:var(--page-card);box-shadow:0 0 0 .5px var(--page-border),var(--card-shadow)}
+.hero h1{margin:0 auto;max-width:15ch;font-size:clamp(40px,7.2vw,80px);line-height:1.04;letter-spacing:-.035em;font-weight:700}
+.grad{background:linear-gradient(100deg,#0a6cff 0%,#6a4ae0 55%,#c2557a 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+@media (prefers-color-scheme: dark){.grad{background-image:linear-gradient(100deg,#5aa6ff 0%,#a08bff 55%,#ff8fb0 100%)}}
+.lede{max-width:680px;margin:22px auto 0;font-size:clamp(18px,2.2vw,21px);line-height:1.5;color:var(--page-text2)}
+.lede strong{color:var(--page-text);font-weight:600}
+.ctas{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:32px}
+.cta{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border-radius:99px;font-size:17px;font-weight:600;text-decoration:none;transition:transform .15s ease,background-color .15s ease}
+.cta svg{width:18px;height:18px;fill:currentColor}
+.cta.primary{background:var(--accent-btn);color:#fff}
+.cta.primary:hover{background:#0060eb}
+.cta.secondary{color:var(--accent-t);box-shadow:inset 0 0 0 1.5px currentColor}
+.cta.secondary:hover{background:var(--accent-w)}
+.cta:active{transform:scale(.98)}
+.fine-print{margin:14px 0 0;font-size:13.5px;color:var(--page-text2)}
+.stage{position:relative;margin:56px auto 0;max-width:1280px;padding:44px;border-radius:28px;background:var(--desk);overflow:hidden}
+.stage-wrap{padding:0 24px}
+.mock-fit{--s:1;width:calc(1180px * var(--s));height:calc(770px * var(--s));margin:0 auto}
+.mock-fit>.window{transform:scale(var(--s));transform-origin:0 0}
+@media (max-width:1327px){.mock-fit{--s:.86}}
+@media (max-width:1100px){.mock-fit{--s:.72}}
+@media (max-width:920px){.mock-fit{--s:.58}}
+@media (max-width:760px){.mock-fit{--s:.5}}
+@media (max-width:640px){.mock-fit{--s:.4}}
+@media (max-width:520px){.mock-fit{--s:.32}}
+@media (max-width:420px){.mock-fit{--s:.27}}
+.hero-anim{animation:rise .9s cubic-bezier(.2,.7,.2,1) both}
+.hero-anim.d1{animation-delay:.08s}.hero-anim.d2{animation-delay:.16s}.hero-anim.d3{animation-delay:.28s}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+
+.specs{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin:48px auto 0;padding:0;list-style:none;max-width:1000px}
+.specs li{padding:6px 20px;border-left:1px solid var(--page-border);text-align:left}
+.specs li:first-child{border-left:0}
+.specs b{display:block;font-size:22px;letter-spacing:-.02em;line-height:1.25}
+.specs span{font-size:14px;color:var(--page-text2)}
+
+/* ===================== Sections ===================== */
+section.block{padding:120px 0 0}
+.sec-head{max-width:760px;margin:0 auto 48px;text-align:center}
+.kicker{display:block;font-size:14px;font-weight:600;color:var(--accent-t);margin-bottom:10px;letter-spacing:.01em}
+.sec-head h2{margin:0;font-size:clamp(32px,4.6vw,52px);line-height:1.08;letter-spacing:-.03em;font-weight:700}
+.sec-head p{margin:16px auto 0;font-size:clamp(17px,1.9vw,20px);color:var(--page-text2);max-width:640px}
+
+.bento{display:grid;grid-template-columns:repeat(12,1fr);gap:20px}
+.card{grid-column:span 4;display:flex;flex-direction:column;background:var(--page-card);border-radius:var(--radius);box-shadow:0 0 0 .5px var(--page-border),var(--card-shadow);padding:28px;overflow:hidden;min-width:0}
+.card.w7{grid-column:span 7}.card.w5{grid-column:span 5}.card.w6{grid-column:span 6}
+.card h3{margin:0;font-size:22px;line-height:1.2;letter-spacing:-.02em;font-weight:700}
+.card p{margin:10px 0 0;font-size:15.5px;line-height:1.55;color:var(--page-text2)}
+.card p b,.card p strong{color:var(--page-text);font-weight:600}
+.card .ico{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;margin-bottom:16px;color:#fff}
+.card .ico svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.viz{margin-top:24px;flex:1;display:flex;flex-direction:column;justify-content:flex-end;color:var(--label);font-size:13px;line-height:1.35}
+.viz.top{margin-top:0;margin-bottom:24px;justify-content:flex-start}
+.c-blue{background:linear-gradient(150deg,#4b8dff,#3157e8)}
+.c-violet{background:linear-gradient(150deg,#8a6cff,#5b35d6)}
+.c-green{background:linear-gradient(150deg,#3ccf6a,#1f9d3a)}
+.c-orange{background:linear-gradient(150deg,#ffb340,#f07800)}
+.c-pink{background:linear-gradient(150deg,#ff6b9a,#d4306c)}
+.c-teal{background:linear-gradient(150deg,#45c9dc,#127a8a)}
+.c-gray{background:linear-gradient(150deg,#8e8e96,#55555b)}
+
+/* ===================== macOS controls (shared by mockups) ===================== */
+.window{position:relative;border-radius:16px;box-shadow:var(--shadow);overflow:hidden;color:var(--label);font-size:13px;line-height:1.35;text-align:left;background:transparent}
+.lights{display:flex;gap:8px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.18)}
+.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+svg.ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.tbtn{display:inline-flex;align-items:center;justify-content:center;height:30px;min-width:30px;padding:0 9px;border-radius:99px;color:var(--label2)}
+.capsule{display:inline-flex;align-items:center;background:var(--fill);border-radius:99px;padding:0 2px;box-shadow:inset 0 0 0 .5px var(--sep)}
+.kc{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 7px;border-radius:6px;background:var(--ctrl);box-shadow:0 0 0 .5px var(--ctrl-b),0 1px 0 var(--ctrl-b);font:500 13px/1 var(--font);color:var(--label);white-space:nowrap}
+@media (prefers-color-scheme: dark){.kc{background:rgba(255,255,255,.1)}}
+.kc.win{background:color-mix(in srgb,var(--accent) 10%,var(--page-card));box-shadow:0 0 0 .5px color-mix(in srgb,var(--accent) 45%,transparent),0 1px 0 color-mix(in srgb,var(--accent) 35%,transparent)}
+.kc+.kc{margin-left:4px}
+kbd.hint{font:500 10.5px/1 var(--font);color:var(--label3);padding:2px 4px;border-radius:4px;background:var(--fill)}
+.dot{position:relative;display:inline-block;width:9px;height:9px;border-radius:50%;flex:none}
+.dot.s-on{background:var(--green)}
+.dot.s-ing{border:2px solid var(--amber);border-top-color:transparent;animation:spin .9s linear infinite}
+.dot.s-off{border:1.5px solid var(--label3)}
+.dot.s-err{width:11px;height:11px;background:var(--red)}
+.dot.s-err::after{content:"!";position:absolute;inset:0;color:#fff;font:800 8px/11px var(--font);text-align:center}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes blink{50%{opacity:0}}
+.env{font:700 8.5px/1 var(--font);letter-spacing:.06em;padding:2px 4px;border-radius:3px}
+.env.prod{color:var(--prod);background:var(--prod-bg)}
+.env.test{color:var(--test);background:var(--test-bg)}
+.badge{display:inline-flex;align-items:center;gap:4px;font:600 10px/1 var(--font);padding:3px 6px;border-radius:99px;white-space:nowrap}
+.badge.recon{color:var(--amber);background:color-mix(in srgb,var(--amber) 15%,transparent)}
+.badge .spin{width:8px;height:8px;border:1.5px solid currentColor;border-top-color:transparent;border-radius:50%;animation:spin .9s linear infinite}
+.group{background:var(--group);border-radius:12px;box-shadow:0 0 0 .5px var(--group-b)}
+.switch{position:relative;display:inline-block;width:34px;height:20px;border-radius:99px;background:var(--fill2);flex:none}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.switch.on{background:var(--accent-btn)}
+.switch.on::after{transform:translateX(14px)}
+.appic{display:grid;place-items:center;background:linear-gradient(150deg,#336bf2 0%,#784fdb 100%);color:#fff;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.3),0 1px 3px rgba(0,0,0,.25)}
+
+/* ===================== Hero mockup: main window ===================== */
+#mainWin{width:1180px;height:770px;display:grid;grid-template-columns:240px 1fr}
+.sidebar{position:relative;display:flex;flex-direction:column;min-width:0;overflow:hidden;background:var(--sb);border-right:.5px solid var(--sep)}
+.sb-top{height:52px;display:flex;align-items:center;padding:0 16px;flex:none}
+.sb-search{position:relative;margin:0 10px 8px;flex:none;height:28px;border-radius:8px;background:var(--fill2);display:flex;align-items:center;gap:6px;padding:0 8px;color:var(--label3)}
+.sb-search svg{width:14px;height:14px}
+.tree{flex:1;overflow:hidden;padding:0 8px 8px}
+.sec-h{font:600 11px/1 var(--font);color:var(--label3);padding:10px 8px 6px;letter-spacing:.02em}
+.row{display:flex;align-items:center;gap:7px;height:28px;padding-right:8px;border-radius:7px;white-space:nowrap}
+.row.sel{background:var(--sbsel)}
+.row .chev{width:12px;height:12px;color:var(--label3)}
+.row.open .chev{transform:rotate(90deg)}
+.row .fic{color:var(--accent)}
+.row .mic{color:var(--label2);width:15px;height:15px}
+.row .mic.mac{color:var(--mac)}
+.row .nm{flex:1;overflow:hidden;text-overflow:ellipsis}
+.row.folder .nm{font-weight:500}
+.row .cnt{font-size:11px;color:var(--label3);font-variant-numeric:tabular-nums}
+.row .tabno{font:500 10.5px/1 var(--font);color:var(--label2);background:var(--fill2);padding:2px 5px;border-radius:4px}
+.row .dot{margin-left:2px}
+.row .nodot{width:9px;flex:none;margin-left:2px}
+.row .ext{font-size:11px;color:var(--label3)}
+.main{position:relative;display:flex;flex-direction:column;min-width:0;background:var(--win)}
+.toolbar{height:52px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px 0 8px;background:var(--win)}
+.ttl{display:flex;flex-direction:column;line-height:1.2;min-width:0;margin-left:2px}
+.ttl b{font-size:13.5px;font-weight:600}
+.ttl span{font-size:11px;color:var(--label2)}
+.toolbar .sp{flex:1}
+.qs{display:inline-flex;align-items:center;gap:8px;width:250px;height:30px;padding:0 10px;border-radius:99px;background:var(--fill);box-shadow:inset 0 0 0 .5px var(--sep);color:var(--label3);font-size:12.5px}
+.qs .grow{flex:1}
+.tabwrap{position:relative;flex:none;display:flex;align-items:center;gap:4px;height:36px;padding:0 6px;background:var(--win2);border-top:.5px solid var(--sep);border-bottom:.5px solid var(--sep)}
+.tabs{display:flex;flex:1;gap:2px;min-width:0}
+.tab{position:relative;flex:1 1 auto;min-width:0;max-width:260px;height:28px;display:flex;align-items:center;gap:6px;padding:0 6px 0 8px;border-radius:8px;color:var(--label2)}
+.tab.act{background:var(--win);color:var(--label);box-shadow:0 0 0 .5px var(--sep),0 1px 3px rgba(0,0,0,.08)}
+.tab .tname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.tab .tclose{width:18px;height:18px;display:grid;place-items:center;color:var(--label3)}
+.tab .tclose svg{width:10px;height:10px}
+.canvas{position:relative;flex:1;overflow:hidden;background:#141416}
+.statusbar{flex:none;height:26px;display:flex;align-items:center;gap:14px;padding:0 12px;background:var(--win2);border-top:.5px solid var(--sep);font-size:11px;color:var(--label2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.statusbar .sp{flex:1}
+.statusbar .it{display:inline-flex;align-items:center;gap:5px}
+.statusbar svg.ic{width:13px;height:13px}
+.bars{display:inline-flex;align-items:flex-end;gap:1.5px;height:9px;color:var(--green)}
+.bars i{width:2.5px;background:currentColor;border-radius:1px}
+.bars i:nth-child(1){height:4px}.bars i:nth-child(2){height:6.5px}.bars i:nth-child(3){height:9px}
+
+/* Windows desktop inside the session (remote content, always "Windows light") */
+.wd{position:absolute;inset:0;overflow:hidden;font-family:"Segoe UI Variable","Segoe UI",var(--font);color:#fff;background:radial-gradient(ellipse 70% 60% at 62% 58%,#7fc0ff 0%,#2f78e0 26%,#0f3f98 52%,#071d4d 78%,#050f2c 100%)}
+.bginfo{position:absolute;top:14px;right:18px;text-align:right;font:12px/1.55 "Segoe UI",var(--font);text-shadow:0 1px 2px rgba(0,0,0,.5);opacity:.95}
+.bginfo b{font-size:15px;letter-spacing:.02em}
+.wicons{position:absolute;top:14px;left:14px;display:grid;gap:16px}
+.wi{width:70px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.wi svg{width:36px;height:36px}
+.taskbar{position:absolute;left:0;right:0;bottom:0;height:44px;display:flex;align-items:center;justify-content:center;gap:4px;background:rgba(28,30,40,.86);border-top:1px solid rgba(255,255,255,.08)}
+.tb{position:relative;width:36px;height:36px;display:grid;place-items:center;border-radius:5px}
+.tb svg{width:22px;height:22px}
+.tb.on::after{content:"";position:absolute;bottom:2px;left:50%;width:14px;height:3px;margin-left:-7px;border-radius:2px;background:#60b3ff}
+.tb.srch{width:150px;display:flex;gap:8px;padding:0 10px;background:rgba(255,255,255,.08);border-radius:99px;height:30px;font-size:12px;color:rgba(255,255,255,.75);margin:0 4px}
+.tb.srch svg{width:14px;height:14px}
+.tray{position:absolute;right:12px;top:0;bottom:0;display:flex;align-items:center;gap:14px;font-size:11px;text-align:right;line-height:1.3}
+.ww{position:absolute;left:11%;top:9%;width:64%;height:68%;border-radius:8px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.12);display:flex;flex-direction:column}
+.wtb{height:32px;flex:none;display:flex;align-items:center;font-size:12px;padding-left:12px}
+.wtb .t{flex:1;display:flex;align-items:center;gap:8px}
+.wtb .ctl{display:flex;height:100%}
+.wtb .ctl span{width:44px;display:grid;place-items:center;font-size:12px}
+.ww.np{background:#fff;color:#1a1a1a}
+.ww.np .wtb{background:#f3f3f3}
+.ww.np .menu{display:flex;gap:18px;padding:5px 14px;font-size:12px;border-bottom:1px solid #e5e5e5;background:#fafafa}
+.ww.np .txt{flex:1;padding:12px 16px;font:14px/1.7 "Segoe UI",var(--font)}
+.ww.np .stb{height:24px;display:flex;gap:20px;justify-content:flex-end;padding:0 14px;align-items:center;font-size:11px;color:#555;border-top:1px solid #e5e5e5;background:#f6f6f6}
+.marked{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;text-decoration-color:#0a6cff}
+.cursor{display:inline-block;width:1.5px;height:16px;margin-left:1px;background:#1a1a1a;vertical-align:-3px;animation:blink 1s steps(1) infinite}
+
+/* ===================== Feature visuals ===================== */
+/* Inheritance editor */
+.ed-h{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:.5px solid var(--sep)}
+.ed-h .appic{width:28px;height:28px;border-radius:8px;flex:none}
+.ed-h .appic svg{width:16px;height:16px}
+.ed-h b{display:block;font-size:13px}
+.ed-h span{font-size:11.5px;color:var(--label2)}
+.frow{display:grid;grid-template-columns:minmax(84px,120px) 1fr auto;align-items:center;gap:10px;min-height:44px;padding:6px 14px;border-top:.5px solid var(--sep)}
+.ed-h+.frow{border-top:0}
+.frow .lb{font-size:13px}
+.frow .val{display:flex;align-items:center;gap:8px;min-width:0}
+.field{height:26px;flex:1;min-width:0;display:flex;align-items:center;padding:0 8px;border-radius:6px;background:var(--fill);font-size:13px;color:var(--label3);font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.field.own{background:var(--ctrl);box-shadow:0 0 0 .5px var(--ctrl-b);color:var(--label);font-style:normal}
+.src{font-size:11px;color:var(--label2);white-space:nowrap}
+.inh{justify-self:end;display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 9px;border-radius:99px;background:var(--fill);color:var(--label2);font:500 11px/1 var(--font);white-space:nowrap}
+.inh svg{width:11px;height:11px}
+.inh.on{background:var(--accent-w);color:var(--accent-t)}
+.chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:12px;font-size:12px;color:var(--page-text2)}
+.chain span{padding:3px 9px;border-radius:99px;background:var(--fill)}
+
+/* Quick switch */
+.mini-tabs{display:flex;gap:4px;padding:5px;border-radius:12px;background:var(--win2);box-shadow:0 0 0 .5px var(--sep);margin-bottom:12px}
+.mini-tabs .tab{min-width:0;max-width:none;flex:1}
+.palette{border-radius:14px;background:var(--glass);box-shadow:0 18px 50px rgba(0,0,0,.18),0 0 0 .5px var(--ctrl-b);overflow:hidden}
+.pal-in{display:flex;align-items:center;gap:10px;padding:0 14px;height:46px;border-bottom:.5px solid var(--sep);font-size:16px}
+.pal-in svg{width:17px;height:17px;color:var(--label3)}
+.pal-in .caret{display:inline-block;width:1.5px;height:19px;background:var(--accent);vertical-align:-4px;margin-left:1px;animation:blink 1s steps(1) infinite}
+.pal-list{padding:6px}
+.pal-grp{font:600 11px/1 var(--font);color:var(--label3);padding:8px 10px 6px}
+.pi{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:8px}
+.pi.sel{background:var(--accent-btn);color:#fff}
+.pi.sel .pp,.pi.sel .pa{color:rgba(255,255,255,.88)}
+.pi .pn{font-weight:500;font-size:13.5px;white-space:nowrap}
+.pi .pp{flex:1;min-width:0;color:var(--label2);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pi .pa{font-size:11.5px;color:var(--label2);white-space:nowrap}
+.pi mark{background:color-mix(in srgb,var(--accent) 26%,transparent);color:inherit;border-radius:2px}
+.pi.sel mark{background:rgba(255,255,255,.28)}
+
+/* Telex */
+.telex{display:flex;flex-direction:column;gap:14px}
+.keys{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.keys .kc{min-width:34px;height:34px;font-size:15px;font-family:var(--mono)}
+.keys .kc.hl{box-shadow:0 0 0 1.5px var(--accent),0 1px 0 var(--ctrl-b)}
+.telex .arrow{color:var(--page-text2);font-size:14px}
+.telex-out{display:flex;align-items:baseline;flex-wrap:wrap;gap:10px 14px}
+.telex-out .word{font-size:clamp(40px,6vw,56px);font-weight:700;letter-spacing:-.02em;line-height:1}
+.telex-out .tag{font-size:12px;color:var(--page-text2);padding:4px 10px;border-radius:99px;background:var(--fill)}
+.telex-steps{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--page-text2)}
+.telex-steps span{white-space:nowrap}
+.telex-steps code{font-size:13px;color:var(--page-text)}
+
+/* Clipboard */
+.cb{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:14px}
+.cb .end{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;color:var(--page-text2);font-weight:500}
+.cb .end span.box{width:64px;height:64px;border-radius:16px;display:grid;place-items:center;background:var(--fill);color:var(--page-text)}
+.cb .end svg{width:30px;height:30px}
+.cb .lanes{display:flex;flex-direction:column;gap:8px}
+.lane{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;height:34px;border-radius:99px;background:var(--fill);font-size:13px;font-weight:500;overflow:hidden}
+.lane svg{width:15px;height:15px}
+.lane::before,.lane::after{position:absolute;top:50%;transform:translateY(-52%);font-size:15px;color:var(--accent-t)}
+.lane::before{content:"←";left:14px}
+.lane::after{content:"→";right:14px}
+
+/* Small-card visuals */
+.backoff{display:flex;align-items:flex-end;gap:6px;height:76px}
+.backoff i{flex:1;border-radius:4px 4px 2px 2px;background:linear-gradient(to top,color-mix(in srgb,var(--amber) 70%,transparent),var(--amber));min-height:6px}
+.backoff-l{display:flex;gap:6px;margin-top:6px;font-size:11px;color:var(--page-text2);font-variant-numeric:tabular-nums}
+.backoff-l span{flex:1;text-align:center}
+.tabs-bg{display:flex;flex-direction:column;gap:6px}
+.tabs-bg .tab{max-width:none;min-width:0;background:var(--fill);color:var(--label)}
+.tabs-bg .tab.act{background:var(--win)}
+.tabs-bg .st{font-size:11px;color:var(--label2);white-space:nowrap}
+.tabs-bg .tab.paused{opacity:.6}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;padding:6px 11px;border-radius:99px;background:var(--fill);color:var(--page-text)}
+.chip svg{width:14px;height:14px}
+.vnc{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:var(--fill)}
+.vnc .ssic{width:36px;height:36px;flex:none;border-radius:10px;display:grid;place-items:center;color:#fff;background:linear-gradient(160deg,#6ad0ff,#1c7cf2 60%,#2459d6)}
+.vnc .ssic svg{width:20px;height:20px}
+.vnc b{display:block;font-size:13px}
+.vnc code{font-size:12.5px;color:var(--page-text2);word-break:break-all}
+
+/* Feature visuals adapt to their card's width, not the viewport. */
+.viz{container-type:inline-size}
+@container (max-width:440px){
+  .frow{grid-template-columns:1fr auto}
+  .frow .val{grid-column:1 / -1;grid-row:2}
+  .cb{grid-template-columns:1fr;justify-items:center}
+  .cb .lanes{width:100%}
+  .lane::before{content:"↑"}
+  .lane::after{content:"↓"}
+}
+
+/* ===================== Keyboard section ===================== */
+.keymap{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.km{background:var(--page-card);border-radius:var(--radius);box-shadow:0 0 0 .5px var(--page-border),var(--card-shadow);padding:10px 0 8px}
+.km h3{display:flex;align-items:center;gap:10px;margin:0;padding:14px 24px 12px;font-size:19px;letter-spacing:-.01em}
+.km h3 .pill{margin-left:auto;font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--accent-w);color:var(--accent-t)}
+.km h3 .pill.local{background:var(--fill);color:var(--page-text2)}
+.km table{width:100%;border-collapse:collapse}
+.km th,.km td{padding:11px 24px;border-top:.5px solid var(--page-border);text-align:left;vertical-align:middle;font-weight:400}
+.km th{white-space:nowrap;width:1%}
+.km td.arrow{width:1%;padding:11px 4px;color:var(--page-text2)}
+.km td.to{white-space:nowrap;width:1%;padding-right:14px}
+.km td.d{font-size:14.5px;color:var(--page-text2)}
+.km .side{font-size:12px;color:var(--page-text2);margin-left:6px}
+.km-note{max-width:760px;margin:22px auto 0;text-align:center;font-size:15px;color:var(--page-text2)}
+
+/* ===================== Import / export ===================== */
+.io{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.io .card{grid-column:auto}
+.filecard{display:flex;align-items:center;gap:12px;padding:12px 14px}
+.filecard+.filecard{border-top:.5px solid var(--sep)}
+.filecard .fi{width:34px;height:42px;flex:none;border-radius:5px;background:linear-gradient(#fff,#eef);box-shadow:0 0 0 .5px var(--ctrl-b);display:grid;place-items:center;font:700 8px/1 var(--font);color:#b35400}
+.filecard .fi.rm{color:#3157e8}
+@media (prefers-color-scheme: dark){.filecard .fi{background:linear-gradient(#3a3a40,#2c2c32);color:#ffb460}.filecard .fi.rm{color:#9cc2ff}}
+.filecard b{display:block;font-size:13.5px;color:var(--label)}
+.filecard span{font-size:12px;color:var(--label2)}
+.filecard .ok{margin-left:auto;color:var(--green);width:18px;height:18px}
+.spec-list{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:10px}
+.spec-list li{display:flex;gap:10px;font-size:15px;color:var(--page-text2)}
+.spec-list li svg{width:18px;height:18px;flex:none;margin-top:3px;color:var(--green);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.spec-list b{color:var(--page-text);font-weight:600;white-space:nowrap}
+
+/* ===================== Build ===================== */
+.build{display:grid;grid-template-columns:1fr 1fr;gap:28px 40px;align-items:start;max-width:1080px;margin:0 auto}
+.build .code{grid-column:1 / -1}
+.build h3{margin:0 0 6px;font-size:19px}
+.req{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.req li{display:flex;gap:12px;font-size:15.5px;color:var(--page-text2)}
+.req li b{color:var(--page-text);font-weight:600;white-space:nowrap}
+.req .n{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--accent-w);color:var(--accent-t);font-size:13px;font-weight:700}
+.code{position:relative;color-scheme:dark;border-radius:18px;background:var(--code-bg);color:var(--code-text);box-shadow:0 0 0 .5px var(--page-border),0 20px 50px rgba(0,0,0,.18);overflow:hidden}
+.code-h{display:flex;align-items:center;gap:12px;height:44px;padding:0 10px 0 16px;border-bottom:1px solid rgba(255,255,255,.08)}
+.code-h .t{flex:1;text-align:center;font-size:12.5px;color:rgba(255,255,255,.6);margin-right:60px}
+.copy{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border:0;border-radius:8px;background:rgba(255,255,255,.1);color:#f5f5f7;font:500 12.5px/1 var(--font);cursor:pointer}
+.copy:hover{background:rgba(255,255,255,.18)}
+.copy svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.code pre{margin:0;padding:20px 22px 22px;overflow-x:auto;font-size:14px;line-height:1.8;tab-size:2}
+.code .c{color:#8e8e96}
+.code .p{color:#6ee7a0;user-select:none}
+.sign-note{padding:18px 20px;border-radius:16px;background:var(--page-card);box-shadow:0 0 0 .5px var(--page-border);font-size:14.5px;color:var(--page-text2)}
+.sign-note b{color:var(--page-text)}
+
+/* ===================== Footer ===================== */
+footer{margin-top:120px;padding:40px 0 56px;border-top:.5px solid var(--page-border);background:var(--page-alt);font-size:13.5px;color:var(--page-text2)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:20px 40px;align-items:flex-start;justify-content:space-between}
+footer p{margin:0 0 6px}
+footer a{color:var(--page-text)}
+footer .brand{font-size:15px}
+footer .brand img{width:24px;height:24px}
+.closing{text-align:center;padding:120px 0 0}
+.closing h2{margin:0;font-size:clamp(30px,4.4vw,48px);letter-spacing:-.03em;line-height:1.1}
+.closing p{margin:14px auto 0;max-width:560px;color:var(--page-text2);font-size:18px}
+
+/* ===================== Responsive ===================== */
+@media (max-width:1023px){
+  .card,.card.w7,.card.w5{grid-column:span 6}
+  .card.full-md{grid-column:span 12}
+  .keymap{grid-template-columns:1fr;max-width:640px;margin:0 auto}
+  .specs{grid-template-columns:repeat(2,1fr);row-gap:20px}
+  .specs li:nth-child(3){border-left:0}
+}
+@media (max-width:767px){
+  body{font-size:16px}
+  .nav ul{display:none}
+  .nav .btn-gh{margin-left:auto}
+  .hero{padding-top:48px}
+  .stage-wrap{padding:0 12px}
+  .stage{margin-top:40px;padding:16px;border-radius:20px}
+  .bento,.keymap,.io,.build{grid-template-columns:1fr}
+  .card,.card.w7,.card.w5,.card.w6,.card.full-md{grid-column:auto}
+  .card{padding:22px}
+  section.block{padding-top:88px}
+  .sec-head{margin-bottom:32px}
+  .km th,.km td{padding:10px 16px}
+  .km td.arrow{padding:10px 2px}
+  .km h3{padding:12px 16px 10px}
+  .km td.d{font-size:13.5px}
+  footer .wrap{flex-direction:column}
+}
+@media (max-width:420px){
+  .specs b{font-size:19px}
+  .specs li{padding:4px 12px}
+  .km tr{display:grid;grid-template-columns:auto auto 1fr;align-items:center;border-top:.5px solid var(--page-border)}
+  .km th,.km td{border-top:0}
+  .km td.d{grid-column:1 / -1;padding-top:0}
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  html{scroll-behavior:auto}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5L14 14"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 16 16"><path d="M1.5 4.3a1 1 0 0 1 1-1h3.3l1.6 1.6h6.1a1 1 0 0 1 1 1v6.8a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="8.6" rx="1.4"/><path d="M5.5 13.6h5M8 11.1v2.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+    <symbol id="i-sidebar" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></symbol>
+    <symbol id="i-full" viewBox="0 0 16 16"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></symbol>
+    <symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></symbol>
+    <symbol id="i-link" viewBox="0 0 16 16"><path d="M6.5 9.5l3-3M7 4.6l1-1a2.6 2.6 0 0 1 3.7 3.7l-1 1M9 11.4l-1 1a2.6 2.6 0 0 1-3.7-3.7l1-1"/></symbol>
+    <symbol id="i-kbd" viewBox="0 0 16 16"><rect x="1" y="4" width="14" height="8.5" rx="1.6"/><path d="M4 7h.01M6.5 7h.01M9 7h.01M11.5 7h.01M4.5 10h7"/></symbol>
+    <symbol id="i-win" viewBox="0 0 16 16"><path d="M2 3.6l5-.7v4.6H2zM8.4 2.7l5.6-.8v5.6H8.4zM2 8.9h5v4.6l-5-.7zM8.4 8.9H14v5.6l-5.6-.8z"/></symbol>
+    <symbol id="i-mac" viewBox="0 0 16 16"><rect x="1.5" y="5" width="13" height="5.4" rx="1.8"/><path d="M4 12.8h8M11.5 7.7h.01"/></symbol>
+    <symbol id="i-laptop" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="7" rx="1"/><path d="M1.5 12.5h13"/></symbol>
+    <symbol id="i-ss" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="9" height="6.5" rx="1"/><rect x="5.5" y="7" width="9" height="6.5" rx="1"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 16 16"><path d="M8 1.8l5 2v4c0 3.2-2.2 5.3-5 6.4-2.8-1.1-5-3.2-5-6.4v-4z"/><path d="M5.8 8l1.6 1.6 3-3.2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></symbol>
+    <symbol id="i-text" viewBox="0 0 16 16"><path d="M3 4h10M8 4v9M5.5 13h5"/></symbol>
+    <symbol id="i-image" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="6" cy="6.5" r="1.2"/><path d="M2.5 12l3.5-3.5 2.5 2.5 2-2 3 3"/></symbol>
+    <symbol id="i-file" viewBox="0 0 16 16"><path d="M4 1.8h5l3.5 3.5v8.9H4z"/><path d="M9 1.8v3.5h3.5"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/></symbol>
+    <symbol id="i-display" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></symbol>
+    <symbol id="i-macmini" viewBox="0 0 24 24"><rect x="2.5" y="8" width="19" height="8" rx="2.5"/><path d="M6 19.5h12M17 12h.01"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5" y="5" width="9" height="9" rx="1.5"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></symbol>
+    <symbol id="i-gh" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></symbol>
+  </defs>
+</svg>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="RemoteMac home"><img src="assets/app-icon.png" alt="" width="30" height="30">RemoteMac</a>
+    <nav aria-label="Primary">
+      <ul>
+        <li><a href="#features">Features</a></li>
+        <li><a href="#keyboard">Keyboard</a></li>
+        <li><a href="#import-export">Import &amp; export</a></li>
+        <li><a href="#build">Build</a></li>
+      </ul>
+    </nav>
+    <a class="btn-gh" href="https://github.com/devmotminh/remotemac"><svg aria-hidden="true"><use href="#i-gh"/></svg>GitHub</a>
+  </div>
+</header>
+
+<main id="content">
+  <!-- ===================== Hero ===================== -->
+  <section class="hero" id="top" aria-labelledby="hero-title">
+    <div class="wrap">
+      <p class="eyebrow hero-anim"><span>Open source · MIT</span><span>macOS 14+ on Apple Silicon</span></p>
+      <h1 id="hero-title" class="hero-anim d1">One window for <span class="grad">all your Windows servers.</span></h1>
+      <p class="lede hero-anim d2">RemoteMac is a <strong>native Mac RDP client</strong> written in Swift and AppKit, with FreeRDP&nbsp;3 compiled in and every frame drawn with Metal. Folders on the left, one tab per session, and a keyboard that behaves the way your hands expect.</p>
+      <div class="ctas hero-anim d2">
+        <a class="cta primary" href="https://github.com/devmotminh/remotemac"><svg aria-hidden="true"><use href="#i-gh"/></svg>View on GitHub</a>
+        <a class="cta secondary" href="#build">Build from source</a>
+      </div>
+      <p class="fine-print hero-anim d2">Free and open source. Not on the App Store — you build it yourself in a few minutes.</p>
+    </div>
+
+    <div class="stage-wrap hero-anim d3">
+      <div class="stage" id="hero-shot">
+        <div class="mock-fit">
+          <!-- Static rebuild of the approved main-window design. Decorative for assistive tech: the role=img label describes it. -->
+          <div class="window" id="mainWin" role="img" aria-label="RemoteMac main window. A sidebar lists connections in folders Prod (Web, API, Database), Test and Office, each with a status dot. Five session tabs are open, tagged PROD or TEST; one is reconnecting. The active tab shows a Windows Server desktop with Notepad, where Vietnamese text typed with Telex appears correctly.">
+            <div class="sidebar" aria-hidden="true">
+              <div class="sb-top"><div class="lights"><i></i><i></i><i></i></div></div>
+              <div class="sb-search"><svg class="ic"><use href="#i-search"/></svg><span>Filter by name or IP</span></div>
+              <div class="tree">
+                <div class="sec-h">Connections</div>
+                <div class="row folder open" style="padding-left:4px"><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic fic"><use href="#i-folder"/></svg><span class="nm">Prod</span><span class="cnt">7</span></div>
+                <div class="row folder open" style="padding-left:18px"><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic fic"><use href="#i-folder"/></svg><span class="nm">Web</span><span class="cnt">3</span></div>
+                <div class="row" style="padding-left:38px"><i class="dot s-on"></i><svg class="ic mic"><use href="#i-win"/></svg><span class="nm">prod-web-01</span><span class="tabno">⌘1</span></div>
+                <div class="row sel" style="padding-left:38px"><i class="dot s-on"></i><svg class="ic mic"><use href="#i-win"/></svg><span class="nm">prod-web-02</span><span class="tabno">⌘2</span></div>
+                <div class="row" style="padding-left:38px"><i class="dot s-off"></i><svg class="ic mic"><use href="#i-win"/></svg><span class="nm">prod-web-03</span></div>
+                <div class="row folder open" style="padding-left:18px"><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic fic"><use href="#i-folder"/></svg><span class="nm">API</span><span class="cnt">2</span></div>
+                <div class="row" style="padding-left:38px"><i class="dot s-on"></i><svg class="ic mic"><use href="#i-win"/></svg><span class="nm">prod-api-01</span><span class="tabno">⌘3</span></div>
+                <div class="row" style="padding-left:38px"><i class="dot s-off"></i><svg class="ic mic"><use href="#i-win"/></svg><span class="nm">prod-api-02</span></div>
+                <div class="row folder open" style="padding-left:18px"><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic fic"><use href="#i-folder"/></svg><span class="nm">Database</span><span class="cnt">2</span></div>
+                <div class="row" style="padding-left:38px"><i class="dot s-err"></i><svg class="ic mic"><use href="#i-win"/></svg><span class="nm">prod-db-01</span></div>
+                <div class="row" style="padding-left:38px"><i class="dot s-off"></i><svg class="ic mic"><use href="#i-win"/></svg><span class="nm">prod-db-02</span></div>
+                <div class="row folder open" style="padding-left:4px"><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic fic"><use href="#i-folder"/></svg><span class="nm">Test</span><span class="cnt">4</span></div>
+                <div class="row" style="padding-left:24px"><i class="dot s-ing"></i><svg class="ic mic"><use href="#i-win"/></svg><span class="nm">test-web-01</span><span class="tabno">⌘4</span></div>
+                <div class="row" style="padding-left:24px"><i class="dot s-ing"></i><svg class="ic mic"><use href="#i-win"/></svg><span class="nm">test-build-02</span><span class="tabno">⌘5</span></div>
+                <div class="row" style="padding-left:24px"><i class="dot s-off"></i><svg class="ic mic"><use href="#i-win"/></svg><span class="nm">test-win11-03</span></div>
+                <div class="row" style="padding-left:24px"><span class="nodot"></span><svg class="ic mic mac"><use href="#i-mac"/></svg><span class="nm">test-mac-build</span><span class="ext">↗</span></div>
+                <div class="row folder open" style="padding-left:4px"><svg class="ic chev"><use href="#i-chev"/></svg><svg class="ic fic"><use href="#i-folder"/></svg><span class="nm">Office</span><span class="cnt">3</span></div>
+                <div class="row" style="padding-left:24px"><i class="dot s-off"></i><svg class="ic mic"><use href="#i-win"/></svg><span class="nm">office-ws-01</span></div>
+                <div class="row" style="padding-left:24px"><span class="nodot"></span><svg class="ic mic mac"><use href="#i-mac"/></svg><span class="nm">Mac mini office</span><span class="ext">↗</span></div>
+                <div class="row" style="padding-left:24px"><span class="nodot"></span><svg class="ic mic mac"><use href="#i-mac"/></svg><span class="nm">Mac Studio design</span><span class="ext">↗</span></div>
+              </div>
+            </div>
+            <div class="main" aria-hidden="true">
+              <div class="toolbar">
+                <span class="tbtn"><svg class="ic"><use href="#i-sidebar"/></svg></span>
+                <div class="ttl"><b>prod-web-02</b><span>Prod ▸ Web · 10.20.1.12</span></div>
+                <span class="sp"></span>
+                <span class="qs"><svg class="ic"><use href="#i-search"/></svg><span class="grow">Go to connection…</span><kbd class="hint">⌘K</kbd></span>
+                <span class="capsule"><span class="tbtn"><svg class="ic"><use href="#i-plus"/></svg></span><span class="tbtn"><svg class="ic"><use href="#i-full"/></svg></span></span>
+              </div>
+              <div class="tabwrap">
+                <div class="tabs">
+                  <div class="tab"><i class="dot s-on"></i><span class="env prod">PROD</span><span class="tname">prod-web-01</span></div>
+                  <div class="tab act"><i class="dot s-on"></i><span class="env prod">PROD</span><span class="tname">prod-web-02</span><span class="tclose"><svg class="ic"><use href="#i-x"/></svg></span></div>
+                  <div class="tab"><i class="dot s-on"></i><span class="env prod">PROD</span><span class="tname">prod-api-01</span></div>
+                  <div class="tab"><i class="dot s-ing"></i><span class="env test">TEST</span><span class="tname">test-web-01</span><span class="badge recon"><i class="spin"></i>Reconnecting</span></div>
+                  <div class="tab"><i class="dot s-ing"></i><span class="env test">TEST</span><span class="tname">test-build-02</span></div>
+                </div>
+                <span class="tbtn"><svg class="ic"><use href="#i-plus"/></svg></span>
+              </div>
+              <div class="canvas">
+                <div class="wd">
+                  <div class="bginfo"><b>PROD-WEB-02</b><br>IP Address: 10.20.1.12<br>Windows Server 2025 · Prod/Web<br>Logged on: deploy</div>
+                  <div class="wicons">
+                    <div class="wi"><svg viewBox="0 0 32 32"><path d="M9 9h14l-1.5 18h-11z" fill="rgba(220,235,255,.85)" stroke="#9fc3ef"/><path d="M7 9h18M13 6h6" stroke="#dbe9ff" stroke-width="1.6" stroke-linecap="round"/></svg><span>Recycle Bin</span></div>
+                    <div class="wi"><svg viewBox="0 0 32 32"><rect x="5" y="7" width="22" height="15" rx="1.5" fill="#cfe6ff" stroke="#8cbcf0"/><rect x="7" y="9" width="18" height="11" fill="#2f78e0"/><path d="M12 26h8M16 22v4" stroke="#cfe6ff" stroke-width="1.6"/></svg><span>This PC</span></div>
+                  </div>
+                  <div class="ww np">
+                    <div class="wtb"><span class="t"><svg width="14" height="14" viewBox="0 0 24 24"><rect x="4.5" y="3" width="15" height="18" rx="2" fill="#5fb2f2"/><path d="M8 8h8M8 11.5h8M8 15h5" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg> deploy-notes.txt - Notepad</span><span class="ctl"><span>—</span><span>▢</span><span>✕</span></span></div>
+                    <div class="menu"><span>File</span><span>Edit</span><span>View</span></div>
+                    <div class="txt" lang="vi">Ghi chú triển khai — 07/12/2026<br>• Đã cập nhật chứng chỉ SSL cho máy chủ web.<br>• Kiểm tra lại cấu hình IIS trước khi khởi động lại dịch vụ.<br>• Gõ tiếng Việt bằng Telex, không cần đổi chế <span class="marked">độ</span><i class="cursor"></i></div>
+                    <div class="stb"><span>Ln 4, Col 47</span><span>100%</span><span>Windows (CRLF)</span><span>UTF-8</span></div>
+                  </div>
+                  <div class="taskbar">
+                    <span class="tb"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8.4" height="8.4" fill="#4cc2ff"/><rect x="12.6" y="3" width="8.4" height="8.4" fill="#4cc2ff"/><rect x="3" y="12.6" width="8.4" height="8.4" fill="#4cc2ff"/><rect x="12.6" y="12.6" width="8.4" height="8.4" fill="#4cc2ff"/></svg></span>
+                    <span class="tb srch"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5"><circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5L14 14"/></svg>Search</span>
+                    <span class="tb"><svg viewBox="0 0 24 24"><path d="M2 6.5a1.5 1.5 0 0 1 1.5-1.5h5l2 2h10a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 18z" fill="#ffc83d"/><path d="M2 9h20v9a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 18z" fill="#ffd96b"/></svg></span>
+                    <span class="tb"><svg viewBox="0 0 24 24"><defs><linearGradient id="eg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#35c1f1"/><stop offset="1" stop-color="#1b7c3e"/></linearGradient></defs><circle cx="12" cy="12" r="9.5" fill="url(#eg)"/><path d="M7 13.5c0-3.3 2.4-5.5 5.4-5.5 2.6 0 4.6 1.6 4.6 3.6H9.8c0 2.2 2 3.6 4.4 3.6 1.3 0 2.4-.3 3.3-.8-.9 2.4-3.2 3.8-5.7 3.8-2.7 0-4.8-2-4.8-4.7z" fill="#fff" opacity=".9"/></svg></span>
+                    <span class="tb"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2" fill="#2d2d2d" stroke="#5a5a5a"/><path d="M6.5 9.5l3 2.5-3 2.5M11.5 15h5" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></span>
+                    <span class="tb"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" fill="#e6e6e6"/><rect x="3" y="5" width="18" height="4" rx="1" fill="#2f6ec4"/><rect x="6" y="11.5" width="5" height="5" fill="#57a64a"/><rect x="13" y="11.5" width="5" height="5" fill="#c4262e"/></svg></span>
+                    <span class="tb on"><svg viewBox="0 0 24 24"><rect x="4.5" y="3" width="15" height="18" rx="2" fill="#5fb2f2"/><path d="M8 8h8M8 11.5h8M8 15h5" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg></span>
+                    <div class="tray"><span>ENG</span><span>10:42 AM<br>12/7/2026</span></div>
+                  </div>
+                </div>
+              </div>
+              <div class="statusbar">
+                <span class="it"><i class="dot s-on"></i>Connected</span>
+                <span class="it">10.20.1.12:3389</span>
+                <span class="sp"></span>
+                <span class="it"><span class="bars"><i></i><i></i><i></i></span>21 ms</span>
+                <span class="it">60 fps</span>
+                <span class="it">H.264 AVC444</span>
+                <span class="it">1880×1312 · Fit</span>
+                <span class="it"><svg class="ic"><use href="#i-kbd"/></svg> Auto</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wrap">
+      <ul class="specs" aria-label="At a glance">
+        <li><b>Native</b><span>Swift and AppKit, built for macOS 14+</span></li>
+        <li><b>FreeRDP 3</b><span>Compiled in statically with OpenSSL</span></li>
+        <li><b>Metal</b><span>Rendering that stays sharp on Retina</span></li>
+        <li><b>H.264 AVC444</b><span>Hardware decoding via VideoToolbox</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ===================== Features ===================== -->
+  <section class="block" id="features" aria-labelledby="features-title">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="kicker">Features</span>
+        <h2 id="features-title">Built for a day spent in remote desktops.</h2>
+        <p>Five servers or fifty, everything lives in one window, organized the way you already think about them.</p>
+      </div>
+
+      <div class="bento">
+        <!-- Folder tree + inheritance -->
+        <article class="card w7">
+          <span class="ico c-blue" aria-hidden="true"><svg viewBox="0 0 16 16" style="stroke-width:1.3"><use href="#i-folder"/></svg></span>
+          <h3>Folders that pass settings down.</h3>
+          <p>Group connections in a sidebar tree. Set <b>username, domain, port, input mode, clipboard, audio, dynamic resolution and UDP</b> once on a folder, and every connection inside inherits them until you override one.</p>
+          <div class="viz">
+            <div class="group" role="img" aria-label="Connection editor for prod-web-02. Username deploy and port 3389 are inherited from the Prod folder, keyboard mode Auto and clipboard on are inherited, audio is set to off for this connection only.">
+              <div class="ed-h" aria-hidden="true"><span class="appic"><svg class="ic"><use href="#i-monitor"/></svg></span><div><b>Edit Connection</b><span>prod-web-02 · inherits from Prod ▸ Web</span></div></div>
+              <div class="frow" aria-hidden="true"><span class="lb">Username</span><span class="val"><span class="field">deploy</span><span class="src">from Prod</span></span><span class="inh on"><svg class="ic"><use href="#i-link"/></svg>Inherited</span></div>
+              <div class="frow" aria-hidden="true"><span class="lb">Port</span><span class="val"><span class="field">3389</span><span class="src">from Prod</span></span><span class="inh on"><svg class="ic"><use href="#i-link"/></svg>Inherited</span></div>
+              <div class="frow" aria-hidden="true"><span class="lb">Keyboard</span><span class="val"><span class="field">Auto (hybrid)</span><span class="src">from Prod</span></span><span class="inh on"><svg class="ic"><use href="#i-link"/></svg>Inherited</span></div>
+              <div class="frow" aria-hidden="true"><span class="lb">Clipboard</span><span class="val"><span class="switch on"></span><span class="src">from Prod</span></span><span class="inh on"><svg class="ic"><use href="#i-link"/></svg>Inherited</span></div>
+              <div class="frow" aria-hidden="true"><span class="lb">Audio</span><span class="val"><span class="switch"></span></span><span class="inh">Custom</span></div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Tabs + quick switch -->
+        <article class="card w5">
+          <span class="ico c-violet" aria-hidden="true"><svg viewBox="0 0 16 16" style="stroke-width:1.3"><use href="#i-search"/></svg></span>
+          <h3>One tab per session. Jump anywhere.</h3>
+          <p>Each RDP session gets its own tab, tagged <b>PROD</b> or <b>TEST</b> so you always know where you are typing. Switch with <b>⌘K</b>, <b>⌘1–9</b> or <b>⌃Tab</b> / <b>⌃⇧Tab</b>.</p>
+          <div class="viz" role="img" aria-label="Two session tabs tagged PROD and TEST above a quick switcher. Typing web lists the open sessions prod-web-01 and prod-web-02 with their ⌘1 and ⌘2 shortcuts, and the closed connection prod-web-03.">
+            <div class="mini-tabs" aria-hidden="true">
+              <div class="tab act"><i class="dot s-on"></i><span class="env prod">PROD</span><span class="tname">prod-web-02</span></div>
+              <div class="tab"><i class="dot s-on"></i><span class="env test">TEST</span><span class="tname">test-web-01</span></div>
+            </div>
+            <div class="palette" aria-hidden="true">
+              <div class="pal-in"><svg class="ic"><use href="#i-search"/></svg><span>web<i class="caret"></i></span></div>
+              <div class="pal-list">
+                <div class="pal-grp">Open sessions</div>
+                <div class="pi"><i class="dot s-on"></i><span class="pn">prod-<mark>web</mark>-01</span><span class="pp">Prod ▸ Web</span><span class="pa">Jump · ⌘1</span></div>
+                <div class="pi sel"><i class="dot s-on" style="background:#fff"></i><span class="pn">prod-<mark>web</mark>-02</span><span class="pp">Prod ▸ Web</span><span class="pa">Jump · ⌘2</span></div>
+                <div class="pal-grp">Connections</div>
+                <div class="pi"><i class="dot s-off"></i><span class="pn">prod-<mark>web</mark>-03</span><span class="pp">Prod ▸ Web</span><span class="pa">Open ↩</span></div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Vietnamese typing -->
+        <article class="card w5">
+          <span class="ico c-pink" aria-hidden="true"><svg viewBox="0 0 16 16" style="stroke-width:1.3"><use href="#i-kbd"/></svg></span>
+          <h3>Vietnamese typing that just works.</h3>
+          <p>Hybrid input sends shortcuts as scancodes and composed text as Unicode. Marked-text sync makes <b>macOS Telex corrections land correctly</b>, and ⌘C, ⌘V and ⌘Z keep working without switching modes. Other input methods benefit too.</p>
+          <div class="viz">
+            <div class="telex" role="img" aria-label="Typing v, i, e, e, j, t with Telex arrives on Windows as the word việt, sent as Unicode.">
+              <div class="keys" aria-hidden="true"><span class="kc">v</span><span class="kc">i</span><span class="kc">e</span><span class="kc hl">e</span><span class="kc hl">j</span><span class="kc">t</span></div>
+              <div class="telex-steps" aria-hidden="true"><span><code>vie</code></span><span>→ <code lang="vi">viê</code></span><span>→ <code lang="vi">việ</code></span><span>→ <code lang="vi">việt</code></span></div>
+              <div class="telex-out" aria-hidden="true"><span class="word" lang="vi">việt</span><span class="tag">arrives as Unicode</span></div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Clipboard -->
+        <article class="card w7">
+          <span class="ico c-teal" aria-hidden="true"><svg viewBox="0 0 16 16" style="stroke-width:1.3"><use href="#i-copy"/></svg></span>
+          <h3>Copy and paste in both directions.</h3>
+          <p>Text, images and files move between your Mac and Windows with the shortcuts you already use. Only the session you are looking at syncs, so a background tab never touches your clipboard.</p>
+          <div class="viz">
+            <div class="cb" role="img" aria-label="Text, images and files flow both ways between the Mac and the focused Windows session.">
+              <div class="end" aria-hidden="true"><span class="box"><svg class="ic"><use href="#i-laptop"/></svg></span>This Mac</div>
+              <div class="lanes" aria-hidden="true">
+                <div class="lane"><svg class="ic"><use href="#i-text"/></svg>Text</div>
+                <div class="lane"><svg class="ic"><use href="#i-image"/></svg>Images</div>
+                <div class="lane"><svg class="ic"><use href="#i-file"/></svg>Files</div>
+              </div>
+              <div class="end" aria-hidden="true"><span class="box" style="color:#0a6cff"><svg class="ic"><use href="#i-win"/></svg></span>Focused session</div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Display -->
+        <article class="card">
+          <span class="ico c-blue" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-display"/></svg></span>
+          <h3>Sharp, smooth, and heard.</h3>
+          <p>Dynamic resolution follows the window and stays crisp on Retina. H.264 and AVC444 decode through VideoToolbox, frames draw with Metal, and remote audio plays on your Mac.</p>
+          <div class="viz"><div class="chips"><span class="chip">Dynamic resolution</span><span class="chip">Retina</span><span class="chip">H.264 / AVC444</span><span class="chip">Audio</span></div></div>
+        </article>
+
+        <!-- Background tabs -->
+        <article class="card">
+          <span class="ico c-gray" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-moon"/></svg></span>
+          <h3>Quiet in the background.</h3>
+          <p>Hidden tabs stay connected but stop receiving graphics with Suppress Output, and their audio is muted.</p>
+          <div class="viz">
+            <div class="tabs-bg" role="img" aria-label="The visible tab is live; two hidden tabs are paused and muted.">
+              <div class="tab act" aria-hidden="true"><i class="dot s-on"></i><span class="env prod">PROD</span><span class="tname">prod-web-02</span><span class="st">Live</span></div>
+              <div class="tab paused" aria-hidden="true"><i class="dot s-on"></i><span class="env prod">PROD</span><span class="tname">prod-api-01</span><span class="st">Paused · muted</span></div>
+              <div class="tab paused" aria-hidden="true"><i class="dot s-on"></i><span class="env test">TEST</span><span class="tname">test-web-01</span><span class="st">Paused · muted</span></div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Reconnect -->
+        <article class="card full-md">
+          <span class="ico c-orange" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-redo"/></svg></span>
+          <h3>Reconnects on its own.</h3>
+          <p>When the network drops, RemoteMac retries with backoff: 1, 2, 4 seconds and on up to 30, for 10 attempts. Your Windows session keeps running on the server.</p>
+          <div class="viz">
+            <div role="img" aria-label="Ten reconnect attempts waiting 1, 2, 4, 8, 16, then 30 seconds each.">
+              <div class="backoff" aria-hidden="true"><i style="height:8%"></i><i style="height:12%"></i><i style="height:20%"></i><i style="height:34%"></i><i style="height:60%"></i><i style="height:100%"></i><i style="height:100%"></i><i style="height:100%"></i><i style="height:100%"></i><i style="height:100%"></i></div>
+              <div class="backoff-l" aria-hidden="true"><span>1</span><span>2</span><span>4</span><span>8</span><span>16</span><span>30</span><span>30</span><span>30</span><span>30</span><span>30 s</span></div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Security -->
+        <article class="card w6">
+          <span class="ico c-green" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-key"/></svg></span>
+          <h3>Passwords stay in your Keychain.</h3>
+          <p>Saved passwords live in the <b>macOS Keychain</b>, never in the connections file. Server certificates are trusted on first use; if one changes later, RemoteMac refuses to connect until you decide.</p>
+          <div class="viz"><div class="chips"><span class="chip"><svg class="ic"><use href="#i-lock"/></svg>macOS Keychain</span><span class="chip"><svg class="ic"><use href="#i-shield"/></svg>Trust on first use</span></div></div>
+        </article>
+
+        <!-- Mac targets -->
+        <article class="card w6">
+          <span class="ico c-violet" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-macmini"/></svg></span>
+          <h3>Your Macs live in the same tree.</h3>
+          <p>Add a Mac next to your Windows servers. Opening it hands off to Apple’s Screen Sharing with a <code>vnc://user@host</code> link, and a password is never part of that link.</p>
+          <div class="viz">
+            <div class="vnc" role="img" aria-label="Mac mini office opens in Screen Sharing with the link vnc://admin@192.168.1.20.">
+              <span class="ssic" aria-hidden="true"><svg class="ic"><use href="#i-ss"/></svg></span>
+              <span aria-hidden="true"><b>Opened in Screen Sharing</b><code>vnc://admin@192.168.1.20</code></span>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== Keyboard ===================== -->
+  <section class="block" id="keyboard" aria-labelledby="keyboard-title">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="kicker">Keyboard</span>
+        <h2 id="keyboard-title">Mac shortcuts in. Windows shortcuts out.</h2>
+        <p>RemoteMac translates the keys your fingers already know, and keeps the ones that belong to your Mac on your Mac.</p>
+      </div>
+      <div class="keymap">
+        <div class="km">
+          <h3>Sent to Windows <span class="pill">Mapped</span></h3>
+          <table>
+            <caption class="sr-only">Mac keys and the Windows keys they send</caption>
+            <tbody>
+              <tr><th scope="row"><span class="kc">⌘</span><span class="side">left</span></th><td class="arrow" aria-label="sends">→</td><td class="to"><span class="kc win">Ctrl</span></td><td class="d">⌘C, ⌘V, ⌘Z just work</td></tr>
+              <tr><th scope="row"><span class="kc">⌘</span><span class="side">right</span></th><td class="arrow" aria-label="sends">→</td><td class="to"><span class="kc win">⊞ Win</span></td><td class="d">Start menu, Win+R, Win+E</td></tr>
+              <tr><th scope="row"><span class="kc">⌥</span></th><td class="arrow" aria-label="sends">→</td><td class="to"><span class="kc win">Alt</span></td><td class="d">Menus, Alt+Tab, Alt+F4</td></tr>
+              <tr><th scope="row"><span class="kc">⌃</span></th><td class="arrow" aria-label="sends">→</td><td class="to"><span class="kc win">Ctrl</span></td><td class="d">As on a PC keyboard</td></tr>
+              <tr><th scope="row"><span class="kc">⌘</span><span class="kc">⇧</span><span class="kc">Z</span></th><td class="arrow" aria-label="sends">→</td><td class="to"><span class="kc win">Ctrl</span><span class="kc win">Y</span></td><td class="d">Redo, the Windows way</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="km">
+          <h3>Stays on this Mac <span class="pill local">Local</span></h3>
+          <table>
+            <caption class="sr-only">Shortcuts RemoteMac handles locally</caption>
+            <tbody>
+              <tr><th scope="row"><span class="kc">⌘</span><span class="kc">Q</span></th><td class="d">Quit RemoteMac, after asking first</td></tr>
+              <tr><th scope="row"><span class="kc">⌘</span><span class="kc">H</span> <span class="kc">⌘</span><span class="kc">M</span></th><td class="d">Hide or minimize the window</td></tr>
+              <tr><th scope="row"><span class="kc">⌘</span><span class="kc">K</span></th><td class="d">Go to connection</td></tr>
+              <tr><th scope="row"><span class="kc">⌘</span><span class="kc">1</span>–<span class="kc">9</span></th><td class="d">Jump to tab 1–9</td></tr>
+              <tr><th scope="row"><span class="kc">⌃</span><span class="kc">Tab</span></th><td class="d">Next tab, with ⇧ for previous</td></tr>
+              <tr><th scope="row"><span class="kc">⌘</span><span class="kc">⇧</span><span class="kc">W</span></th><td class="d">Close the session tab</td></tr>
+              <tr><th scope="row"><span class="kc">⌃</span><span class="kc">⌘</span><span class="kc">F</span></th><td class="d">Full screen</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p class="km-note">Other ⌘ shortcuts typed into a session reach Windows as Ctrl shortcuts, so ⌘W closes a tab in the server’s browser, not your session.</p>
+    </div>
+  </section>
+
+  <!-- ===================== Import / export ===================== -->
+  <section class="block" id="import-export" aria-labelledby="io-title">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="kicker">Import &amp; export</span>
+        <h2 id="io-title">Bring your connections. Take them with you.</h2>
+        <p>Move an existing setup over in seconds, and share it with your team without handing out passwords in plain text.</p>
+      </div>
+      <div class="io">
+        <article class="card">
+          <h3>Import from mRemoteNG and .rdp</h3>
+          <p>Open a <code>confCons.xml</code> and RemoteMac rebuilds your folder tree, saved passwords included. Plain <code>.rdp</code> files import too.</p>
+          <div class="viz top" style="margin-top:22px;margin-bottom:0">
+            <div class="group" role="img" aria-label="Two import sources: confCons.xml from mRemoteNG with passwords, and .rdp files.">
+              <div class="filecard" aria-hidden="true"><span class="fi">XML</span><span><b>confCons.xml</b><span>mRemoteNG · folders and passwords</span></span><svg class="ic ok"><use href="#i-check"/></svg></div>
+              <div class="filecard" aria-hidden="true"><span class="fi">RDP</span><span><b>prod-web-01.rdp</b><span>Remote Desktop file</span></span><svg class="ic ok"><use href="#i-check"/></svg></div>
+            </div>
+          </div>
+          <ul class="spec-list">
+            <li><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-check"/></svg><span>Decrypts both the <b>modern AES-GCM</b> and the <b>legacy</b> password formats</span></li>
+            <li><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-check"/></svg><span>Imported passwords go straight into the macOS Keychain</span></li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Export an encrypted file</h3>
+          <p>Write a <code>.remotemac</code> file protected by a passphrase. It imports back into RemoteMac with every folder, setting and password intact.</p>
+          <div class="viz top" style="margin-top:22px;margin-bottom:0">
+            <div class="group" role="img" aria-label="An encrypted connections.remotemac file.">
+              <div class="filecard" aria-hidden="true"><span class="fi rm">.RM</span><span><b>connections.remotemac</b><span>Encrypted with your passphrase</span></span><svg class="ic ok" style="color:var(--accent)"><use href="#i-lock"/></svg></div>
+            </div>
+          </div>
+          <ul class="spec-list">
+            <li><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-check"/></svg><span><b>AES-256-GCM</b> encryption</span></li>
+            <li><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-check"/></svg><span>Key derived with <b>PBKDF2-SHA256</b>, 600,000 iterations</span></li>
+            <li><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-check"/></svg><span>Round-trips: export, import, and nothing is lost</span></li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== Build ===================== -->
+  <section class="block" id="build" aria-labelledby="build-title">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="kicker">Get started</span>
+        <h2 id="build-title">Build it from source.</h2>
+        <p>RemoteMac is not on the App Store. Clone the repository, build FreeRDP once, and the app lands in <code>out/RemoteMac.app</code>.</p>
+      </div>
+      <div class="build">
+        <div class="code">
+          <div class="code-h">
+            <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+            <span class="t">Terminal</span>
+            <button class="copy" type="button" data-copy="build-cmds" aria-label="Copy build commands"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button>
+          </div>
+<pre id="build-cmds" tabindex="0" aria-label="Build commands"><code><span class="p">$ </span>git clone https://github.com/devmotminh/remotemac.git &amp;&amp; cd remotemac
+<span class="p">$ </span>scripts/build-freerdp.sh   <span class="c"># once: Homebrew cmake, ninja, pkg-config; builds OpenSSL 3.5 + FreeRDP 3.34 statically</span>
+<span class="p">$ </span>swift test
+<span class="p">$ </span>scripts/build-app.sh       <span class="c"># → out/RemoteMac.app</span></code></pre>
+        </div>
+        <div>
+          <h3>You will need</h3>
+          <ol class="req">
+            <li><span class="n" aria-hidden="true">1</span><span>A Mac with <b>Apple Silicon</b> running <b>macOS 14</b> or later</span></li>
+            <li><span class="n" aria-hidden="true">2</span><span><b>Xcode 16</b> or the matching Command Line Tools</span></li>
+            <li><span class="n" aria-hidden="true">3</span><span>Homebrew with <b>cmake</b>, <b>ninja</b> and <b>pkg-config</b></span></li>
+          </ol>
+        </div>
+        <div class="sign-note"><b>About signing.</b> The build script signs with your Apple Development identity when you have one, so saved passwords stay readable across rebuilds. Without one it signs ad hoc, and macOS asks for Keychain access again after each rebuild.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="closing" aria-labelledby="closing-title">
+    <div class="wrap">
+      <h2 id="closing-title">All your servers. <span class="grad">One window.</span></h2>
+      <p>RemoteMac is MIT licensed. Read the code, open an issue, or send a pull request.</p>
+      <div class="ctas">
+        <a class="cta primary" href="https://github.com/devmotminh/remotemac"><svg aria-hidden="true"><use href="#i-gh"/></svg>View on GitHub</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <a class="brand" href="#top"><img src="assets/app-icon.png" alt="" width="24" height="24">RemoteMac</a>
+      <p style="margin-top:10px">A native macOS RDP client. Released under the <a href="https://github.com/devmotminh/remotemac/blob/main/LICENSE">MIT License</a>.</p>
+      <p>Built on <a href="https://github.com/FreeRDP/FreeRDP">FreeRDP</a> (Apache-2.0) and <a href="https://github.com/openssl/openssl">OpenSSL</a> (Apache-2.0).</p>
+    </div>
+    <div>
+      <p><a href="https://github.com/devmotminh/remotemac">Source on GitHub</a></p>
+      <p>Not affiliated with Microsoft or Apple.</p>
+    </div>
+  </div>
+</footer>
+
+<script>
+(() => {
+  // Scale the fixed-size window mockup to fit its stage (CSS media queries give a no-JS fallback).
+  const fit = document.querySelector('.mock-fit');
+  if (fit && 'ResizeObserver' in window) {
+    new ResizeObserver(([entry]) => {
+      fit.style.setProperty('--s', Math.min(1, entry.contentRect.width / 1180).toFixed(4));
+    }).observe(fit.parentElement);
+  }
+  // Copy the build commands without the "$ " prompts.
+  document.querySelectorAll('[data-copy]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const label = btn.querySelector('span');
+      const text = document.getElementById(btn.dataset.copy).innerText.replace(/^\$ /gm, '');
+      try { await navigator.clipboard.writeText(text); label.textContent = 'Copied'; }
+      catch { label.textContent = 'Select and copy'; }
+      setTimeout(() => { label.textContent = 'Copy'; }, 2000);
+    });
+  });
+})();
+</script>
+</body>
+</html>

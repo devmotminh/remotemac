@@ -1,0 +1,30 @@
+# Build outputs
+.build/
+.swiftpm/
+DerivedData/
+/out/
+*.xcuserstate
+
+# FreeRDP source and build products (rebuilt by scripts/build-freerdp.sh)
+/third_party/FreeRDP-src/
+/third_party/freerdp-cmake/
+/third_party/freerdp/
+/third_party/freerdp.bak-*/
+/third_party/openssl/
+/third_party/openssl-src*/
+
+# Local test configuration and real connection files: never commit
+.env*
+/fixtures-local/
+confCons*.xml
+*.rdp
+!Tests/**/Fixtures/*.rdp
+!Tests/**/Fixtures/confCons*.xml
+
+.DS_Store
+
+# Agent worktrees
+/.claude/
+
+# Local plans, review notes and E2E reports: never published
+/plans/

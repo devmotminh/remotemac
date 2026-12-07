@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mrng:Connections xmlns:mrng="http://mremoteng.org" Name="Connections" Export="false" EncryptionEngine="AES" BlockCipherMode="GCM" KdfIterations="1000" FullFileEncryption="false" Protected="AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh+uz8d4sTNaXr0HOVjlPwIR242YEwJN5jdxDvqLIqzPGtjj" ConfVersion="2.6">
+  <Node Name="Lab" Type="Container" Expanded="true" Id="aaaaaaaa-0000-4000-8000-000000000001" Username="labuser" Domain="LAB" Password="" Hostname="" Protocol="RDP" Port="3390" InheritUsername="False" InheritDomain="False" InheritPort="False" InheritPassword="False">
+    <Node Name="Lab Server" Type="Connection" Descr="synthetic host" Id="aaaaaaaa-0000-4000-8000-000000000002" Username="" Domain="" Password="AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh+p0t44ihNxUrsyPxbaMtVcY2PI8wsoFhbIRcza" Hostname="10.0.0.5" Protocol="RDP" Port="3389" InheritUsername="True" InheritDomain="True" InheritPort="True" InheritPassword="False" />
+  </Node>
+</mrng:Connections>
