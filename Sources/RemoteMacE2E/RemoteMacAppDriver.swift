@@ -221,13 +221,14 @@ final class AppClipboardLog {
     private var output = Data()
     private var cleanupToken: Int?
 
-    /// Starts `log stream` and waits until it is attached; nil when it cannot run.
-    static func start() -> AppClipboardLog? {
+    /// Starts `log stream` for the app process `pid` and waits until it is attached; nil when it
+    /// cannot run.
+    static func start(pid: Int32) -> AppClipboardLog? {
         let capture = AppClipboardLog()
         let pipe = Pipe()
         capture.process.executableURL = URL(fileURLWithPath: "/usr/bin/log")
         capture.process.arguments = ["stream", "--style", "compact", "--level", "debug", "--predicate",
-                                     "subsystem == \"com.remotemac.app\" AND category == \"clipboard\""]
+                                     "subsystem == \"com.remotemac.app\" AND category == \"clipboard\" AND processIdentifier == \(pid)"]
         capture.process.standardOutput = pipe
         capture.process.standardError = pipe
         capture.process.standardInput = FileHandle.nullDevice

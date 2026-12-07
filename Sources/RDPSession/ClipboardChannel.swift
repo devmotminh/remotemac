@@ -458,8 +458,6 @@ final class ClipboardChannel {
         defer { names.forEach { free($0) } }
         var entries = zip(formats, names).map { CLIPRDR_FORMAT(formatId: $0.0.id, formatName: $0.1) }
 
-        clipboardLog.info("announced \(formats.map { String($0.id) }.joined(separator: ","), privacy: .public)")
-
         lock.lock()
         defer { lock.unlock() }
         localSnapshot = snapshot
@@ -473,6 +471,7 @@ final class ClipboardChannel {
             list.formats = buffer.baseAddress
             _ = send(context, &list)
         }
+        clipboardLog.info("announced \(formats.map { String($0.id) }.joined(separator: ","), privacy: .public)")
         _ = cliprdr_file_context_notify_new_client_format_list(fileContext)
     }
 
@@ -492,10 +491,7 @@ final class ClipboardChannel {
             return cachedText.flatMap { $0 }.map(ClipboardText.encodeUnicodeText)
         case UInt32(CF_DIB), UInt32(CF_DIBV5):
             guard snapshot.hasImage else { return nil }
-            if cachedImage == nil {
-                cachedImage = .some(localImageData(snapshot: snapshot, source: source).flatMap(DIBImage.decodeImage))
-            }
-            guard let image = cachedImage.flatMap({ $0 }) else { return nil }
+            guard let image = localImage(snapshot: snapshot, source: source) else { return nil }
             return formatID == UInt32(CF_DIB) ? try? DIBImage.encodeDIB(image) : try? DIBImage.encodeDIBV5(image)
         case pngFormatID:
             guard snapshot.hasImage, pngFormatID != 0 else { return nil }
@@ -523,17 +519,29 @@ final class ClipboardChannel {
     }
 
     /// The announced image as PNG or TIFF bytes, read once per announcement (`responseQueue`):
-    /// from the session that wrote it (its server, as PNG), or from the pasteboard (main thread).
+    /// from the pasteboard (main thread), or encoded from the image of the session that wrote it.
     private func localImageData(snapshot: LocalClipboardSnapshot, source: LocalSource) -> Data? {
         if let cached = cachedImageData { return cached }
         let data: Data?
         if source.isSession {
-            data = source.session?.serverImage(generation: source.generation).flatMap(DIBImage.png)
+            data = localImage(snapshot: snapshot, source: source).flatMap(DIBImage.png)
         } else {
             data = DispatchQueue.main.sync { pasteboardBridge().imageData(changeCount: snapshot.changeCount) }
         }
         cachedImageData = .some(data)
         return data
+    }
+
+    /// The announced image decoded for the bitmap formats, once per announcement
+    /// (`responseQueue`). An image another session wrote comes straight from its server,
+    /// without a PNG round trip.
+    private func localImage(snapshot: LocalClipboardSnapshot, source: LocalSource) -> CGImage? {
+        if let cached = cachedImage { return cached }
+        let image = source.isSession
+            ? source.session?.serverImage(generation: source.generation)
+            : localImageData(snapshot: snapshot, source: source).flatMap(DIBImage.decodeImage)
+        cachedImage = .some(image)
+        return image
     }
 
     // MARK: Windows → Mac

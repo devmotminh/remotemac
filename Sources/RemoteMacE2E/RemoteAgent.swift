@@ -114,7 +114,7 @@ final class RemoteAgent {
         let app = RemoteMacAppDriver.current
         app?.pollEvents()
         let eventMark = app?.events.count ?? 0
-        let appLog = AppClipboardLog.start()
+        let appLog = (app?.process?.processIdentifier).flatMap { AppClipboardLog.start(pid: $0) }
         defer { appLog?.stop() }
         Pasteboard.setString(script)
         let count = Pasteboard.general.changeCount
