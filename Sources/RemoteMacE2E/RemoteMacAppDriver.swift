@@ -44,6 +44,8 @@ final class RemoteMacAppDriver {
     }
 
     let appURL: URL
+    /// The most recently launched app, for diagnostics that have no driver at hand.
+    private(set) static weak var current: RemoteMacAppDriver?
     private(set) var process: Process?
     private var directory: URL?
     private var controlHandle: FileHandle?
@@ -103,6 +105,7 @@ final class RemoteMacAppDriver {
         process.standardError = FileHandle.nullDevice
         try process.run()
         self.process = process
+        Self.current = self
         Cleanup.shared.add("quit RemoteMac") { [weak self] in self?.quit() }
 
         let credentials = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id.uuidString, $0.password) })
@@ -154,6 +157,16 @@ final class RemoteMacAppDriver {
         events.last { $0.tab == tab && $0.state != nil }?.state
     }
 
+    /// The session states the app reported after `events[mark]`, for a failure message.
+    func stateNote(since mark: Int) -> String {
+        guard process?.isRunning == true else { return "RemoteMac is not running" }
+        pollEvents()
+        let changes = events.dropFirst(mark).compactMap { event in event.state.map { "\(event.tab ?? "-") \($0)" } }
+        guard changes.isEmpty else { return "RemoteMac session states during the wait: \(changes.joined(separator: " -> "))" }
+        let latest = events.last { $0.state != nil }.map { "\($0.tab ?? "-") \($0.state ?? "-")" } ?? "none reported"
+        return "RemoteMac session state unchanged during the wait (\(latest))"
+    }
+
     /// Waits until every tab reports `connected` or an end state; returns the connected aliases.
     func waitForConnections(_ aliases: [String], timeout: TimeInterval) -> Set<String> {
         spin(timeout) {
@@ -188,6 +201,99 @@ final class RemoteMacAppDriver {
         try? controlHandle?.close()
         controlHandle = nil
         self.process = nil
+    }
+}
+
+/// Streams RemoteMac's clipboard diagnostics while the harness waits on the clipboard, so a
+/// failure can say how far the exchange got. RemoteMac logs format IDs, sizes and timings only,
+/// never clipboard contents (`ClipboardChannel`, category "clipboard").
+final class AppClipboardLog {
+    /// What RemoteMac reported for CF_UNICODETEXT (format 13) during the capture.
+    struct Summary {
+        var announcedText = 0
+        var textRequests = 0
+        var textAnswerBytes: [Int] = []
+        var textAnswerFailures = 0
+    }
+
+    private let process = Process()
+    private let lock = NSLock()
+    private var output = Data()
+    private var cleanupToken: Int?
+
+    /// Starts `log stream` and waits until it is attached; nil when it cannot run.
+    static func start() -> AppClipboardLog? {
+        let capture = AppClipboardLog()
+        let pipe = Pipe()
+        capture.process.executableURL = URL(fileURLWithPath: "/usr/bin/log")
+        capture.process.arguments = ["stream", "--style", "compact", "--level", "debug", "--predicate",
+                                     "subsystem == \"com.remotemac.app\" AND category == \"clipboard\""]
+        capture.process.standardOutput = pipe
+        capture.process.standardError = pipe
+        capture.process.standardInput = FileHandle.nullDevice
+        pipe.fileHandleForReading.readabilityHandler = { [weak capture] handle in
+            let data = handle.availableData
+            guard let capture, !data.isEmpty else { return }
+            capture.lock.lock()
+            capture.output.append(data)
+            capture.lock.unlock()
+        }
+        do {
+            try capture.process.run()
+        } catch {
+            Log.info("RemoteMac clipboard log unavailable: \(error.localizedDescription)")
+            pipe.fileHandleForReading.readabilityHandler = nil
+            return nil
+        }
+        let process = capture.process
+        capture.cleanupToken = Cleanup.shared.add("stop the RemoteMac clipboard log") { if process.isRunning { process.terminate() } }
+        // `log stream` prints its filter line once it is attached.
+        spin(3) { !capture.text.isEmpty || !process.isRunning }
+        return capture
+    }
+
+    private var text: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return String(decoding: output, as: UTF8.self)
+    }
+
+    /// Lines RemoteMac logged (the `log` header excluded).
+    var lines: [String] {
+        text.split(separator: "\n").map(String.init).filter { $0.contains("[com.remotemac.app:") }
+    }
+
+    /// Why the capture has nothing to show, or nil while it runs normally.
+    var unavailableReason: String? {
+        guard !process.isRunning else { return nil }
+        let first = text.split(separator: "\n").first.map(String.init) ?? "no output"
+        return "log stream exited with status \(process.terminationStatus): \(first.prefix(120))"
+    }
+
+    func stop() {
+        if let cleanupToken { Cleanup.shared.run(cleanupToken) }
+        cleanupToken = nil
+        spin(2) { !self.process.isRunning }
+    }
+
+    func summary() -> Summary {
+        var result = Summary()
+        for line in lines {
+            if let range = line.range(of: "announced ") {
+                let ids = line[range.upperBound...].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+                if ids.contains("13") { result.announcedText += 1 }
+            } else if line.contains("server requested format 13 ") {
+                result.textRequests += 1
+            } else if let range = line.range(of: "answered format 13: ") {
+                let rest = line[range.upperBound...]
+                if rest.hasPrefix("failure") {
+                    result.textAnswerFailures += 1
+                } else if let bytes = Int(rest.prefix { $0.isNumber }) {
+                    result.textAnswerBytes.append(bytes)
+                }
+            }
+        }
+        return result
     }
 }
 

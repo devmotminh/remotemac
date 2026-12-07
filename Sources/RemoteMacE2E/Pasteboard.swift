@@ -28,6 +28,19 @@ enum Pasteboard {
 
     static func string() -> String? { general.string(forType: .string) }
 
+    /// This process's general-pasteboard access setting (macOS 15.4+), for diagnostics: an
+    /// unattended run cannot answer a "paste from other apps" prompt.
+    static var accessBehaviorDescription: String {
+        guard #available(macOS 15.4, *) else { return "not applicable before macOS 15.4" }
+        switch general.accessBehavior {
+        case .default: return "default"
+        case .ask: return "ask (System Settings > Privacy & Security > Paste from Other Apps)"
+        case .alwaysAllow: return "always allow"
+        case .alwaysDeny: return "always deny (System Settings > Privacy & Security > Paste from Other Apps)"
+        @unknown default: return "unknown (\(general.accessBehavior.rawValue))"
+        }
+    }
+
     /// Waits for the pasteboard to change after `changeCount` and for `accept` to hold.
     static func waitForChange(after changeCount: Int, timeout: TimeInterval, accept: () -> Bool = { true }) -> Bool {
         spin(timeout) { general.changeCount != changeCount && accept() }
@@ -51,6 +64,15 @@ enum Pasteboard {
         general.clearContents()
         let item = NSPasteboardItem()
         item.setData(png, forType: .png)
+        general.writeObjects([item])
+    }
+
+    /// An image as macOS writes a screenshot copied to the clipboard: PNG and TIFF.
+    static func setImage(png: Data, tiff: Data) {
+        general.clearContents()
+        let item = NSPasteboardItem()
+        item.setData(png, forType: .png)
+        item.setData(tiff, forType: .tiff)
         general.writeObjects([item])
     }
 

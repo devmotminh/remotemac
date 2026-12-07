@@ -353,7 +353,7 @@ final class ClipboardChannel {
         lock.unlock()
         guard let context else { return UINT(ERROR_INTERNAL_ERROR) }
 
-        clipboardLog.debug("server requested format \(formatID, privacy: .public) (active: \(isActive, privacy: .public))")
+        clipboardLog.info("server requested format \(formatID, privacy: .public) (active: \(isActive, privacy: .public))")
         // Answered later, in request order: reading the data may wait for the main thread or
         // for another session's server, and the cliprdr thread must keep running meanwhile.
         responseQueue.async { [self] in

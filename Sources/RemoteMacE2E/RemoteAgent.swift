@@ -15,6 +15,45 @@ struct AgentUnreachable: Error, CustomStringConvertible {
     var description: String
 }
 
+/// What the Mac pasteboard showed while the harness waited for the agent's ready reply:
+/// categories only, never contents (the remote clipboard may hold someone else's data).
+struct PasteboardWatch {
+    let nonce: String
+    private var lastCount: Int
+    /// Pasteboard changes after the agent script was written.
+    private(set) var changes = 0
+    /// The latest contents offered text that could not be read.
+    private(set) var unreadableText = false
+    private(set) var lastKind = "none"
+
+    init(nonce: String, baseline: Int) {
+        self.nonce = nonce
+        lastCount = baseline
+    }
+
+    mutating func observe(changeCount: Int, types: [NSPasteboard.PasteboardType], text: String?) {
+        if changeCount != lastCount {
+            lastCount = changeCount
+            changes += 1
+        }
+        unreadableText = text == nil && types.contains(.string)
+        lastKind = Self.kind(text, types: types, nonce: nonce)
+    }
+
+    static func kind(_ text: String?, types: [NSPasteboard.PasteboardType], nonce: String) -> String {
+        guard let text else { return types.isEmpty ? "empty" : "no text (\(types.count) type(s))" }
+        if text.hasPrefix("RMREPLY:\(nonce):") { return "a reply from this run's agent" }
+        if text.hasPrefix("RMREPLY:") { return "a reply from another run's agent" }
+        if text.hasPrefix(RemoteAgent.loaderMarker(nonce: nonce)) { return "this run's agent script" }
+        if text.hasPrefix("#RMAGENT-") { return "another run's agent script" }
+        return "other text, \(text.count) characters"
+    }
+}
+
+extension String {
+    fileprivate func ifEmpty(_ replacement: String) -> String { isEmpty ? replacement : self }
+}
+
 /// A hidden PowerShell agent in the test-VPS session, controlled through the clipboard.
 ///
 /// Safety rules for a test VPS whose desktop may be in live use:
@@ -29,6 +68,8 @@ final class RemoteAgent {
     let nonce: String
     private var nextID = 1
     private(set) var originalForegroundHash: String?
+    /// When the bootstrap pressed Return on the loader command (host clock seconds).
+    private(set) var loaderStartedAt: Double?
 
     init() {
         nonce = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(10)).lowercased()
@@ -61,26 +102,89 @@ final class RemoteAgent {
         guard RemoteKeys.run(Self.loaderCommand(nonce: nonce), on: probe) else {
             throw HarnessError("The Run dialog could not be confirmed on the test VPS; nothing was typed")
         }
+        loaderStartedAt = HostClock.nowSeconds()
         spin(2)
         try HiddenCommand.requireConnected(probe, during: "the agent bootstrap")
     }
 
     /// Puts the agent script on the Mac pasteboard (the connected client syncs it to the remote)
-    /// and waits for the agent's ready reply with the foreground-title hash.
+    /// and waits for the agent's ready reply with the foreground-title hash. On failure the error
+    /// names the last stage the clipboard exchange reached.
     func awaitReady(timeout: TimeInterval = 90) throws {
+        let app = RemoteMacAppDriver.current
+        app?.pollEvents()
+        let eventMark = app?.events.count ?? 0
+        let appLog = AppClipboardLog.start()
+        defer { appLog?.stop() }
         Pasteboard.setString(script)
         let count = Pasteboard.general.changeCount
         let prefix = "RMREPLY:\(nonce):0:ready:"
+        let fatal = "RMREPLY:\(nonce):0:fatal:"
+        var watch = PasteboardWatch(nonce: nonce, baseline: count)
         var reply: String?
         _ = Pasteboard.waitForChange(after: count, timeout: timeout) {
-            guard let text = Pasteboard.string(), text.hasPrefix(prefix) else { return false }
+            let text = Pasteboard.string()
+            watch.observe(changeCount: Pasteboard.general.changeCount, types: Pasteboard.general.types ?? [], text: text)
+            guard let text, text.hasPrefix(prefix) || text.hasPrefix(fatal) else { return false }
             reply = text
             return true
         }
-        guard let reply else { throw AgentUnreachable(description: "The remote agent did not start within \(Int(timeout)) s") }
+        if let reply, reply.hasPrefix(fatal) {
+            throw AgentUnreachable(description: "The remote agent stopped before its ready reply (\(reply.dropFirst(fatal.count).prefix(160)))")
+        }
+        guard let reply else {
+            let stage = startStage(watch: watch, appLog: appLog) + "; " + (app?.stateNote(since: eventMark) ?? "RemoteMac was not launched")
+            appLog?.lines.suffix(12).forEach { Log.info("RemoteMac clipboard: \($0)") }
+            throw AgentUnreachable(description: "The remote agent did not start within \(Int(timeout)) s (\(stage))")
+        }
         originalForegroundHash = String(reply.dropFirst(prefix.count))
         Log.info("agent ready (original foreground title hash \(originalForegroundHash ?? "-"))")
         Cleanup.shared.add("quit the remote agent") { [weak self] in _ = try? self?.call("quit", timeout: 20) }
+    }
+
+    /// The furthest stage the agent start reached, from the Mac pasteboard and RemoteMac's
+    /// clipboard log. Categories, counts and sizes only, never clipboard contents.
+    private func startStage(watch: PasteboardWatch, appLog: AppClipboardLog?) -> String {
+        var facts: [String] = []
+        if let loaderStartedAt {
+            facts.append(String(format: "loader typed %.0f s earlier; it polls for about 180 s", HostClock.nowSeconds() - loaderStartedAt))
+        }
+        var log: AppClipboardLog.Summary?
+        if let appLog, appLog.unavailableReason == nil {
+            let s = appLog.summary()
+            log = s
+            facts.append("RemoteMac text announcements \(s.announcedText), server text requests \(s.textRequests), "
+                         + "answers \(s.textAnswerBytes.map { "\($0) B" }.joined(separator: "/").ifEmpty("none")), "
+                         + "failed answers \(s.textAnswerFailures)")
+        } else {
+            facts.append("RemoteMac clipboard log unavailable (\(appLog?.unavailableReason ?? "log stream did not start"))")
+        }
+        let stage: String
+        if watch.changes > 0 {
+            if watch.unreadableText {
+                stage = "RemoteMac put remote clipboard text on the Mac pasteboard, but this process could not read it "
+                    + "(pasteboard access: \(Pasteboard.accessBehaviorDescription))"
+            } else {
+                stage = "the Mac pasteboard changed \(watch.changes) time(s) after the script was written "
+                    + "(last: \(watch.lastKind)), but no ready reply from this run's agent"
+            }
+        } else if let log {
+            if log.announcedText == 0 {
+                stage = "RemoteMac never announced the script to the server (clipboard channel not active or not ready)"
+            } else if log.textRequests == 0 {
+                stage = "RemoteMac announced the script, but nothing on the server asked for it: the loader is not "
+                    + "polling the remote clipboard (never started, exited or was stopped), or the remote clipboard "
+                    + "service does not serve this session"
+            } else if log.textAnswerBytes.isEmpty {
+                stage = "the server asked for the script, but RemoteMac answered with a failure"
+            } else {
+                stage = "the server fetched the script, but no reply came back: the agent failed before its ready "
+                    + "reply, or the remote clipboard change never reached RemoteMac"
+            }
+        } else {
+            stage = "no Mac pasteboard change after the script was written"
+        }
+        return ([stage] + facts).joined(separator: "; ")
     }
 
     // MARK: Commands
@@ -136,10 +240,15 @@ final class RemoteAgent {
 
     var script: String { Self.template.replacingOccurrences(of: "__NONCE__", with: nonce) }
 
+    /// The agent script runs hidden, so an uncaught error inside it (an Add-Type compile error,
+    /// a cmdlet missing on PowerShell 4) is reported as `RMREPLY:<nonce>:0:fatal:<type>:line<n>:<error id>`
+    /// instead of ending it silently; line 1 is the marker line. No message text, which can
+    /// carry user paths.
     static let template = #"""
     #RMAGENT-__NONCE__
     $ErrorActionPreference = 'Stop'
     $N = '__NONCE__'
+    trap { $f = "RMREPLY:${N}:0:fatal:" + $_.Exception.GetType().Name + ':line' + $_.InvocationInfo.ScriptLineNumber + ':' + $_.FullyQualifiedErrorId; try { [Windows.Forms.Clipboard]::SetText($f) } catch {}; break }
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
     Add-Type -TypeDefinition @'
     using System;
@@ -253,6 +362,23 @@ final class RemoteAgent {
         for ($y = 0; $y -lt $h; $y++) { for ($x = 0; $x -lt $w; $x++) { $p = $bm.GetPixel($x, $y); $buf[$k] = $p.R; $buf[$k + 1] = $p.G; $buf[$k + 2] = $p.B; $k += 3 } }
         "image:${w}x${h}:" + [Convert]::ToBase64String($buf)
     }
+    function Shot-Check($bm) {
+        $bad = 0
+        for ($y = 20; $y -lt $bm.Height; $y += 40) { for ($x = 20; $x -lt $bm.Width; $x += 40) {
+            $p = $bm.GetPixel($x, $y); $bx = [int][Math]::Floor($x / 40); $by = [int][Math]::Floor($y / 40)
+            if ([Math]::Abs($p.R - (($bx * 37) % 256)) -gt 2 -or [Math]::Abs($p.G - (($by * 53) % 256)) -gt 2 -or [Math]::Abs($p.B - ((($bx + $by) * 29) % 256)) -gt 2) { $bad++ }
+        } }
+        $bad
+    }
+    function Shot-Text {
+        $sw = [Diagnostics.Stopwatch]::StartNew(); $i = [Windows.Forms.Clipboard]::GetImage(); $bmpMs = $sw.ElapsedMilliseconds
+        if ($null -eq $i) { return 'shot:none' }
+        $bad = Shot-Check (New-Object Drawing.Bitmap $i)
+        $sw.Restart(); $s = [Windows.Forms.Clipboard]::GetData('PNG'); $pngMs = $sw.ElapsedMilliseconds
+        $pngBytes = -1; $pngBad = -1
+        if ($s -is [IO.Stream]) { $pngBytes = $s.Length; $pngBad = Shot-Check (New-Object Drawing.Bitmap $s) }
+        "shot:$($i.Width)x$($i.Height):${bmpMs}:${bad}:${pngBytes}:${pngMs}:${pngBad}"
+    }
     function Set-Pattern([int]$w, [int]$h) {
         $bm = New-Object Drawing.Bitmap $w, $h
         for ($y = 0; $y -lt $h; $y++) { for ($x = 0; $x -lt $w; $x++) { $bm.SetPixel($x, $y, [Drawing.Color]::FromArgb(255, ($x * 4) % 256, ($y * 5) % 256, (($x + $y) * 3) % 256)) } }
@@ -302,6 +428,7 @@ final class RemoteAgent {
             'workload' { Start-Workload ([int]$w[1]) }
             'arm-text' { $script:Armed = @{ kind = 'text'; id = $id }; 'armed' }
             'arm-image' { $script:Armed = @{ kind = 'image'; id = $id }; 'armed' }
+            'arm-shot' { $script:Armed = @{ kind = 'shot'; id = $id }; 'armed' }
             'arm-files' { $script:Armed = @{ kind = 'files'; id = $id; n = [int]$w[1] }; 'armed' }
             'set-text' { $t = -join ($w[1].Split(',') | ForEach-Object { [char]::ConvertFromUtf32([int]$_) }); Clip { [Windows.Forms.Clipboard]::SetText($t) }; $null }
             'set-image' { Set-Pattern ([int]$w[1]) ([int]$w[2]); $null }
@@ -327,6 +454,7 @@ final class RemoteAgent {
         try {
             $a = $script:Armed
             if ($a -and $a.kind -eq 'image' -and [Windows.Forms.Clipboard]::ContainsImage()) { $script:Armed = $null; Reply $a.id (Image-Text); continue }
+            if ($a -and $a.kind -eq 'shot' -and [Windows.Forms.Clipboard]::ContainsImage()) { $script:Armed = $null; Reply $a.id (Shot-Text); continue }
             if ($a -and $a.kind -eq 'files' -and ([Windows.Forms.Clipboard]::ContainsFileDropList() -or [Windows.Forms.Clipboard]::ContainsData('FileGroupDescriptorW'))) { $script:Armed = $null; Reply $a.id (Paste-Files $a.n); continue }
             if (-not [Windows.Forms.Clipboard]::ContainsText()) { continue }
             $t = $null
