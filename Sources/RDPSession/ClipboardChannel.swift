@@ -1,6 +1,10 @@
 import AppKit
 import CFreeRDP
 import Foundation
+import os
+
+/// Clipboard diagnostics: format IDs, sizes and timings only, never clipboard contents.
+private let clipboardLog = Logger(subsystem: "com.remotemac.app", category: "clipboard")
 
 /// The cliprdr channel of one session: text (CF_UNICODETEXT), images (CF_DIB / CF_DIBV5 and
 /// the registered "PNG" format) and files in both directions.
@@ -65,6 +69,8 @@ final class ClipboardChannel {
     /// Answers the server's data requests in order, off the cliprdr thread.
     private let responseQueue = DispatchQueue(label: "RemoteMac.RDPSession.clipboard", qos: .userInitiated)
     private let wClipboard: OpaquePointer
+    /// The client-side ID of the registered "PNG" format, fixed for the channel's lifetime.
+    private let pngFormatID: UInt32
     private var fileContext: OpaquePointer?
     /// Session thread only: the file context is bound to a channel (FreeRDP asserts on a
     /// file-offer reset while it is not).
@@ -96,11 +102,14 @@ final class ClipboardChannel {
     // `responseQueue` only: local data read for the announcement with serial `cacheSerial`.
     private var cacheSerial = -1
     private var cachedText: String??
+    /// The announced image as PNG or TIFF bytes, and decoded for the DIB formats.
+    private var cachedImageData: Data??
     private var cachedImage: CGImage??
 
     init?() {
         guard let clipboard = ClipboardCreate() else { return nil }
         wClipboard = clipboard
+        pngFormatID = ClipboardRegisterFormat(clipboard, Self.pngFormatName)
         guard let file = cliprdr_file_context_new(Unmanaged.passUnretained(self).toOpaque()) else { return nil }
         fileContext = file
         _ = cliprdr_file_context_set_locally_available(file, true)
@@ -344,11 +353,16 @@ final class ClipboardChannel {
         lock.unlock()
         guard let context else { return UINT(ERROR_INTERNAL_ERROR) }
 
+        clipboardLog.debug("server requested format \(formatID, privacy: .public) (active: \(isActive, privacy: .public))")
         // Answered later, in request order: reading the data may wait for the main thread or
         // for another session's server, and the cliprdr thread must keep running meanwhile.
         responseQueue.async { [self] in
+            let start = ProcessInfo.processInfo.systemUptime
             let data = isActive ? localData(formatID: formatID, snapshot: snapshot, source: source, serial: serial) : nil
             sendFormatDataResponse(data, to: context)
+            let elapsed = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
+            let size = data.map { "\($0.count) bytes" } ?? "failure"
+            clipboardLog.info("answered format \(formatID, privacy: .public): \(size, privacy: .public) in \(elapsed, privacy: .public) ms")
         }
         return UINT(CHANNEL_RC_OK)
     }
@@ -429,6 +443,10 @@ final class ClipboardChannel {
         var formats: [(id: UInt32, name: String?)] = []
         if snapshot.hasText { formats.append((UInt32(CF_UNICODETEXT), nil)) }
         if snapshot.hasImage {
+            // PNG keeps a screenshot at its compressed size (tens of kilobytes, against megabytes
+            // for a bitmap), for the applications that read it (browsers, Office). Applications
+            // that only read bitmaps still get CF_DIB / CF_DIBV5.
+            if pngFormatID != 0 { formats.append((pngFormatID, Self.pngFormatName)) }
             formats.append((UInt32(CF_DIB), nil))
             formats.append((UInt32(CF_DIBV5), nil))
         }
@@ -439,6 +457,8 @@ final class ClipboardChannel {
         let names = formats.map { $0.name.flatMap { strdup($0) } }
         defer { names.forEach { free($0) } }
         var entries = zip(formats, names).map { CLIPRDR_FORMAT(formatId: $0.0.id, formatName: $0.1) }
+
+        clipboardLog.info("announced \(formats.map { String($0.id) }.joined(separator: ","), privacy: .public)")
 
         lock.lock()
         defer { lock.unlock() }
@@ -462,6 +482,7 @@ final class ClipboardChannel {
         if cacheSerial != serial {
             cacheSerial = serial
             cachedText = nil
+            cachedImageData = nil
             cachedImage = nil
         }
         switch formatID {
@@ -471,9 +492,14 @@ final class ClipboardChannel {
             return cachedText.flatMap { $0 }.map(ClipboardText.encodeUnicodeText)
         case UInt32(CF_DIB), UInt32(CF_DIBV5):
             guard snapshot.hasImage else { return nil }
-            if cachedImage == nil { cachedImage = .some(localImage(snapshot: snapshot, source: source)) }
+            if cachedImage == nil {
+                cachedImage = .some(localImageData(snapshot: snapshot, source: source).flatMap(DIBImage.decodeImage))
+            }
             guard let image = cachedImage.flatMap({ $0 }) else { return nil }
             return formatID == UInt32(CF_DIB) ? try? DIBImage.encodeDIB(image) : try? DIBImage.encodeDIBV5(image)
+        case pngFormatID:
+            guard snapshot.hasImage, pngFormatID != 0 else { return nil }
+            return localImageData(snapshot: snapshot, source: source).flatMap(DIBImage.pngData)
         default:
             guard let fileContext, let uriList = snapshot.uriList,
                   formatID == ClipboardGetFormatId(wClipboard, FileListEncoder.formatName)
@@ -496,12 +522,18 @@ final class ClipboardChannel {
         return DispatchQueue.main.sync { pasteboardBridge().text(changeCount: snapshot.changeCount) }
     }
 
-    private func localImage(snapshot: LocalClipboardSnapshot, source: LocalSource) -> CGImage? {
+    /// The announced image as PNG or TIFF bytes, read once per announcement (`responseQueue`):
+    /// from the session that wrote it (its server, as PNG), or from the pasteboard (main thread).
+    private func localImageData(snapshot: LocalClipboardSnapshot, source: LocalSource) -> Data? {
+        if let cached = cachedImageData { return cached }
+        let data: Data?
         if source.isSession {
-            return source.session?.serverImage(generation: source.generation)
+            data = source.session?.serverImage(generation: source.generation).flatMap(DIBImage.png)
+        } else {
+            data = DispatchQueue.main.sync { pasteboardBridge().imageData(changeCount: snapshot.changeCount) }
         }
-        let data = DispatchQueue.main.sync { pasteboardBridge().imageData(changeCount: snapshot.changeCount) }
-        return data.flatMap(DIBImage.decodeImage)
+        cachedImageData = .some(data)
+        return data
     }
 
     // MARK: Windows → Mac
