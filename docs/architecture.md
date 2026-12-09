@@ -158,10 +158,12 @@ The threading model gives each session its own FreeRDP thread running the event 
 Clipboard sync goes through the cliprdr channel:
 
 - Text uses CF_UNICODETEXT.
-- Images move as DIB/DIBV5 ↔ PNG/TIFF through NSPasteboard. Malformed DIB headers are rejected rather than trusted.
+- Images move as DIB/DIBV5 ↔ PNG/TIFF through NSPasteboard. Mac→Windows also offers the registered "PNG" format with the pasteboard PNG as it is, so a screenshot stays tens of kilobytes for applications that read PNG (browsers, Office) instead of a multi-megabyte bitmap. Malformed DIB headers are rejected rather than trusted.
 - Files go both ways through FreeRDP's Apple pasteboard file path (`CliprdrFileContext`). Windows→Mac files download lazily when Finder reads the placeholder.
 
 Only the session whose `setClipboardActive(true)` was called announces or receives formats. Activating a tab announces the pasteboard's types without reading any data. The data is read only when the remote actually pastes, and it is never fetched from another session's server on the main thread.
+
+Clipboard diagnostics go to the unified log (subsystem `com.remotemac.app`, category `clipboard`): the format IDs announced, each format the server requests, and the size and time of each answer, never the contents. Watch them with `log stream --predicate 'subsystem == "com.remotemac.app" AND category == "clipboard"'`.
 
 FreeRDP keeps the Windows→Mac file offer process-wide. When a session ends, any file paste still pending from another session is cancelled; a reconnect does not cancel it.
 

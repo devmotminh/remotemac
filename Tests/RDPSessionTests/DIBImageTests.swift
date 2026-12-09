@@ -90,6 +90,43 @@ final class DIBImageTests: XCTestCase {
         assertClose(pixels(try XCTUnwrap(DIBImage.decodeImage(tiff))), Self.sample)
     }
 
+    func testPNGDataPassesPNGThroughAndConvertsTIFF() throws {
+        let image = makeImage(Self.sample, width: 2, height: 2)
+        let png = try XCTUnwrap(DIBImage.png(image))
+        XCTAssertTrue(DIBImage.isPNG(png))
+        XCTAssertEqual(DIBImage.pngData(from: png), png, "PNG from the pasteboard is sent as it is")
+
+        let tiff = try XCTUnwrap(DIBImage.tiff(image))
+        XCTAssertFalse(DIBImage.isPNG(tiff))
+        let converted = try XCTUnwrap(DIBImage.pngData(from: tiff))
+        XCTAssertTrue(DIBImage.isPNG(converted))
+        assertClose(pixels(try XCTUnwrap(DIBImage.decodeImage(converted))), Self.sample)
+
+        XCTAssertNil(DIBImage.pngData(from: Data([0x89, 0x50, 0x4E])))
+        XCTAssertNil(DIBImage.pngData(from: Data("not an image".utf8)))
+    }
+
+    /// A screenshot-sized image: PNG stays far smaller than the bitmap formats the server would
+    /// otherwise have to pull over the link.
+    func testScreenshotSizedPNGIsMuchSmallerThanDIB() throws {
+        let width = 2560, height = 1080
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: Self.sRGB, bitmapInfo: Self.premultipliedBGRA.rawValue))
+        context.setFillColor(red: 0.95, green: 0.95, blue: 0.97, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.setFillColor(red: 0.1, green: 0.3, blue: 0.8, alpha: 1)
+        context.fill(CGRect(x: 200, y: 200, width: 600, height: 80))
+        let image = try XCTUnwrap(context.makeImage())
+
+        let png = try XCTUnwrap(DIBImage.pngData(from: try XCTUnwrap(DIBImage.tiff(image))))
+        // CF_DIB is a 40-byte header plus 4 bytes a pixel (encoding it is slow in debug builds).
+        let dibSize = 40 + width * height * 4
+        XCTAssertLessThan(png.count * 20, dibSize)
+        let back = try XCTUnwrap(DIBImage.decodeImage(png))
+        XCTAssertEqual(back.width, width)
+        XCTAssertEqual(back.height, height)
+    }
+
     func testDecodes24BitTopDown() throws {
         // 3x2, rows padded to 12 bytes, negative height = top-down.
         var data = Data()

@@ -78,6 +78,7 @@ enum ClipboardCommand {
             cases.append(try textMacToWin(agent))
             cases.append(try textWinToMac(agent))
             cases.append(try imageMacToWin(agent))
+            cases.append(try screenshotMacToWin(agent))
             cases.append(try imageWinToMac(agent))
             if !args.flag("skip-files") {
                 cases.append(try filesMacToWin(agent, local: local))
@@ -99,7 +100,7 @@ enum ClipboardCommand {
         let verdict = Verdict.combine(verdicts)
         let result = Result(cases: cases, remoteFolder: "Desktop\\rm-e2e-<nonce> (deleted by the agent after the run)")
         var body = Markdown.table(["Case", "Direction", "Verdict", "Detail"], cases.map { [$0.name, $0.direction, $0.verdict.rawValue, $0.detail] })
-        body += "Files: 1 KB, 50 MB, a folder with two nested files, and a Vietnamese file name; compared by SHA-256. Images: a \(imageWidth)×\(imageHeight) pattern compared pixel by pixel with alpha ignored. The remote side is the harness's hidden agent; nothing is typed on the remote.\n"
+        body += "Files: 1 KB, 50 MB, a folder with two nested files, and a Vietnamese file name; compared by SHA-256. Images: a \(imageWidth)×\(imageHeight) pattern compared pixel by pixel with alpha ignored, and a \(shotWidth)×\(shotHeight) screenshot-sized image Mac→Win read through both the bitmap and the PNG path, each timed against \(shotLimitMs) ms. The remote side is the harness's hidden agent; nothing is typed on the remote.\n"
         let summary = abortReason ?? cases.map { "\($0.name) \($0.direction): \($0.verdict.rawValue)" }.joined(separator: ", ")
         try writer.write(subcommand: "clipboard", verdict: verdict, summary: summary, mode: "GUI (RemoteMac.app, agent on the test VPS)",
                          notes: notes, result: result, markdownBody: body)
@@ -150,6 +151,60 @@ enum ClipboardCommand {
     }
 
     // MARK: Images
+
+    /// A screenshot-sized image (2560×1080) of flat 40-pixel blocks, so it compresses like a real
+    /// screenshot. Written as PNG and TIFF, as macOS writes a screenshot copied to the clipboard.
+    static let shotWidth = 2560
+    static let shotHeight = 1080
+    /// Each path (bitmap for Paint/WordPad, PNG for browsers/Office) must deliver within this.
+    static let shotLimitMs = 5000
+
+    static func shotPixel(x: Int, y: Int) -> (UInt8, UInt8, UInt8) {
+        let bx = x / 40, by = y / 40
+        return (UInt8((bx * 37) % 256), UInt8((by * 53) % 256), UInt8(((bx + by) * 29) % 256))
+    }
+
+    static func shotImage() -> NSBitmapImageRep? {
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: shotWidth, pixelsHigh: shotHeight, bitsPerSample: 8,
+                                         samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                         bytesPerRow: shotWidth * 4, bitsPerPixel: 32), let data = rep.bitmapData else { return nil }
+        for y in 0..<shotHeight {
+            for x in 0..<shotWidth {
+                let (r, g, b) = shotPixel(x: x, y: y)
+                let i = (y * shotWidth + x) * 4
+                data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = 255
+            }
+        }
+        return rep
+    }
+
+    /// Mac→Windows with a screenshot-sized image: the remote reads it once through the bitmap
+    /// path (Clipboard.GetImage, what Paint and WordPad use) and once as the registered "PNG"
+    /// format (what browsers and Office read), timing each and checking a pixel in every block.
+    private static func screenshotMacToWin(_ agent: RemoteAgent) throws -> CaseResult {
+        let name = "screenshot \(shotWidth)×\(shotHeight)"
+        guard let rep = shotImage(), let png = rep.representation(using: .png, properties: [:]), let tiff = rep.tiffRepresentation else {
+            throw HarnessError("Could not encode the screenshot-sized test image")
+        }
+        let id = agent.fire("arm-shot")
+        guard agent.awaitReply(id: id, prefix: "armed", timeout: 15) != nil else { throw AgentUnreachable(description: "arm-shot") }
+        Pasteboard.setImage(png: png, tiff: tiff)
+        guard let reply = agent.awaitReply(id: id, prefix: "shot:", timeout: 90) else {
+            return CaseResult(name: name, direction: "Mac→Win", verdict: .fail, detail: "the remote saw no image within 90 s")
+        }
+        let fields = reply.split(separator: ":").map(String.init)
+        guard fields.count == 7, fields[1] == "\(shotWidth)x\(shotHeight)",
+              let bitmapMs = Int(fields[2]), let bitmapBad = Int(fields[3]),
+              let pngBytes = Int(fields[4]), let pngMs = Int(fields[5]), let pngBad = Int(fields[6]) else {
+            return CaseResult(name: name, direction: "Mac→Win", verdict: .fail,
+                              detail: "the remote saw no image or a different size (\(fields.dropFirst().first ?? "none"))")
+        }
+        let detail = "bitmap path \(bitmapMs) ms, \(bitmapBad) bad blocks; PNG path "
+            + (pngBytes < 0 ? "not offered" : "\(pngBytes) bytes in \(pngMs) ms, \(pngBad) bad blocks")
+            + " (Mac PNG \(png.count) bytes; limit \(shotLimitMs) ms per path)"
+        let pass = bitmapBad == 0 && bitmapMs <= shotLimitMs && pngBytes > 0 && pngBad == 0 && pngMs <= shotLimitMs
+        return CaseResult(name: name, direction: "Mac→Win", verdict: pass ? .pass : .fail, detail: detail)
+    }
 
     static func patternPNG() -> Data? {
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: imageWidth, pixelsHigh: imageHeight, bitsPerSample: 8,

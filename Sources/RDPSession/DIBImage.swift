@@ -186,6 +186,19 @@ enum DIBImage {
         encode(image, type: .png)
     }
 
+    private static let pngSignature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+
+    static func isPNG(_ data: Data) -> Bool {
+        data.count >= pngSignature.count && data.prefix(pngSignature.count).elementsEqual(pngSignature)
+    }
+
+    /// PNG bytes for image data from the pasteboard: PNG as it is (a screenshot is already
+    /// compressed, and re-encoding would only cost time), anything else decoded and re-encoded.
+    static func pngData(from data: Data) -> Data? {
+        if isPNG(data) { return data }
+        return decodeImage(data).flatMap(png)
+    }
+
     static func tiff(_ image: CGImage) -> Data? {
         encode(image, type: .tiff)
     }
