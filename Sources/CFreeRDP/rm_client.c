@@ -399,7 +399,9 @@ static void rm_on_channel_disconnected(void* context, const ChannelDisconnectedE
 /* freerdp_channels_close() raises this for every static channel right after the channel freed
  * itself (CHANNEL_EVENT_TERMINATED). Besides the final disconnect, that happens inside a
  * reconnect through an RDS broker and inside a server redirection, which then load a new set
- * of channel objects. e->pInterface may already point to freed memory: it is only an identity. */
+ * of channel objects. drdynvc also raises it for each dynamic channel it frees, on its own
+ * thread, while the connection carries on: the receiver must look at e->name. e->pInterface
+ * may already point to freed memory: it is only an identity. */
 static void rm_on_channel_terminated(void* context, const ChannelTerminatedEventArgs* e)
 {
 	RMContext* ctx = rm_context((rdpContext*)context);

@@ -677,8 +677,9 @@ public final class RDPSessionController {
             guard let name else { return }
             RDPSessionController.controller(owner)?.handleChannel(String(cString: name), iface: iface, connected: false)
         }
-        callbacks.channel_terminated = { owner, _, _ in
-            RDPSessionController.controller(owner)?.handleChannelsTerminated()
+        callbacks.channel_terminated = { owner, name, _ in
+            guard let name else { return }
+            RDPSessionController.controller(owner)?.handleChannelTerminated(String(cString: name))
         }
         return callbacks
     }
@@ -820,13 +821,21 @@ public final class RDPSessionController {
         }
     }
 
-    /// Session thread: FreeRDP closed its static channels inside a reconnect through an RDS
-    /// broker or a server redirection, and is about to load new ones. The old channel objects
-    /// (and the DVC plugins drdynvc carried) are freed, so every pointer kept from them is
-    /// dropped; the new channels attach through ChannelConnected. Every terminated channel is
-    /// treated alike: they all belong to the set being closed.
-    private func handleChannelsTerminated() {
-        display.channelClosed()
-        clipboard?.channelsTerminated()
+    /// A channel object was freed. FreeRDP raises this when it closes its static channels inside
+    /// a reconnect through an RDS broker or a server redirection (session thread), and also
+    /// for every dynamic channel it frees (drdynvc thread), such as the audio channel a server
+    /// closes and reopens during logon. Only the channel that was freed is released: dropping
+    /// the clipboard for an unrelated dynamic channel fails its MonitorReady, which FreeRDP
+    /// treats as a fatal channel error that ends the connection.
+    private func handleChannelTerminated(_ name: String) {
+        switch name {
+        case CLIPRDR_SVC_CHANNEL_NAME:
+            clipboard?.channelsTerminated()
+        case DISP_DVC_CHANNEL_NAME, DRDYNVC_SVC_CHANNEL_NAME:
+            // The DISP plugin goes with its own DVC or with the drdynvc channel carrying it.
+            display.channelClosed()
+        default:
+            break
+        }
     }
 }
